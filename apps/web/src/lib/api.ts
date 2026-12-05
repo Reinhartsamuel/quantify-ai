@@ -161,6 +161,16 @@ export const api = {
       body: JSON.stringify(input),
     }),
   signOut: () => request<{ signedOut: boolean }>("/api/auth/sign-out", { method: "POST" }),
+  requestPasswordReset: (input: { email: string }) =>
+    request<{ success: boolean }>("/api/auth/request-password-reset", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  resetPassword: (input: { token: string; password: string }) =>
+    request<{ success: boolean }>("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
 
   listStrategies: (params: { status?: string; q?: string; cursor?: string } = {}) => {
     const search = new URLSearchParams();

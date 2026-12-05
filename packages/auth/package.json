@@ -8,6 +8,11 @@
   },
   "dependencies": {
     "@quantify/config": "workspace:*",
-    "@quantify/db": "workspace:*"
+    "@quantify/db": "workspace:*",
+    "nodemailer": "^6.9.15",
+    "resend": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^6.4.16"
   }
 }

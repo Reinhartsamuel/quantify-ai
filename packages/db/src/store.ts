@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { readdirSync } from "node:fs";
 import type { Candle, CandleCoverage } from "@quantify/market-data";
 import type { SqlClient } from "./client.js";
 import type {
   BacktestJobRecord,
   CoverageRecord,
   EquityPointRecord,
+  PasswordResetTokenRecord,
   QueueJobRecord,
   SessionUserRecord,
   ShareRecord,
@@ -23,13 +25,35 @@ export class Store {
   constructor(readonly client: SqlClient) {}
 
   async migrate(): Promise<void> {
-    const path = fileURLToPath(new URL("../migrations/001_init.sql", import.meta.url));
-    const sql = readFileSync(path, "utf8");
-    await this.client.exec(sql);
-    await this.client.query(
-      "INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING",
-      ["001_init"],
-    );
+    // Get already applied migrations
+    let applied = new Set<string>();
+    try {
+      const appliedRows = await this.client.query<{ version: string }>(
+        "SELECT version FROM schema_migrations",
+      );
+      applied = new Set(appliedRows.map((r) => r.version));
+    } catch {
+      // schema_migrations table doesn't exist yet (first run)
+    }
+
+    // Find all migration files in order
+    const migrationsDir = fileURLToPath(new URL("../migrations", import.meta.url));
+    const files = readdirSync(migrationsDir)
+      .filter((f: string) => f.endsWith(".sql"))
+      .sort();
+
+    for (const file of files) {
+      const version = file.replace(".sql", "");
+      if (applied.has(version)) continue;
+
+      const path = fileURLToPath(new URL(`../migrations/${file}`, import.meta.url));
+      const sql = readFileSync(path, "utf8");
+      await this.client.exec(sql);
+      await this.client.query(
+        "INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING",
+        [version],
+      );
+    }
   }
 
   // ---------------------------------------------------------------- users
@@ -52,6 +76,13 @@ export class Store {
       ],
     );
     return rows[0] as UserRecord;
+  }
+
+  async updateUserPassword(userId: string, passwordHash: string): Promise<void> {
+    await this.client.query(
+      "UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2",
+      [passwordHash, userId],
+    );
   }
 
   async findUserByEmail(email: string): Promise<UserRecord | null> {
@@ -599,7 +630,41 @@ export class Store {
     return rows[0] ?? null;
   }
 
-  // ---------------------------------------------------------- rate limits
+  // ---------------------------------------------------------- password reset tokens
+  async createPasswordResetToken(input: {
+    userId: string;
+    tokenHash: string;
+    expiresAt: Date;
+    id?: string;
+  }): Promise<PasswordResetTokenRecord> {
+    const rows = await this.client.query<PasswordResetTokenRecord>(
+      `INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at)
+       VALUES ($1,$2,$3,$4) RETURNING *`,
+      [input.id ?? uuid(), input.userId, input.tokenHash, input.expiresAt],
+    );
+    return rows[0] as PasswordResetTokenRecord;
+  }
+
+  async findPasswordResetToken(tokenHash: string): Promise<PasswordResetTokenRecord | null> {
+    const rows = await this.client.query<PasswordResetTokenRecord>(
+      `SELECT * FROM password_reset_tokens WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()`,
+      [tokenHash],
+    );
+    return rows[0] ?? null;
+  }
+
+  async markPasswordResetTokenUsed(tokenHash: string): Promise<void> {
+    await this.client.query(
+      "UPDATE password_reset_tokens SET used_at = now() WHERE token_hash = $1",
+      [tokenHash],
+    );
+  }
+
+  async deleteExpiredPasswordResetTokens(): Promise<void> {
+    await this.client.query("DELETE FROM password_reset_tokens WHERE expires_at <= now()");
+  }
+
+  // ------------------------------------------------------------ rate limits
   async consumeRateLimit(key: string, windowStart: Date): Promise<number> {
     const rows = await this.client.query<{ count: number }>(
       `INSERT INTO rate_limits (key, window_start, count) VALUES ($1,$2,1)

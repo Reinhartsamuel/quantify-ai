@@ -1,5 +1,5 @@
 import { type Env, LIMITS } from "@quantify/config";
-import type { Store, UserRecord } from "@quantify/db";
+import type { Store, UserRecord, PasswordResetTokenRecord } from "@quantify/db";
 import {
   CSRF_COOKIE,
   clearSessionCookies,
@@ -16,6 +16,7 @@ import {
   safeEqual,
   verifyPassword,
 } from "./password.js";
+import { createMailer, type Mailer } from "./mailer.js";
 
 export class AuthError extends Error {
   constructor(
@@ -48,10 +49,14 @@ function toAuthUser(user: UserRecord): AuthUser {
 const DUMMY_HASH = hashPassword("dummy-password-for-timing");
 
 export class AuthService {
+  private readonly mailer: Mailer;
+
   constructor(
     private readonly store: Store,
     private readonly env: Env,
-  ) {}
+  ) {
+    this.mailer = createMailer(env);
+  }
 
   async signUp(input: { email: string; password: string; name?: string }): Promise<AuthSession> {
     if (input.password.length < 10) {
@@ -132,5 +137,40 @@ export class AuthService {
     const expiresAt = new Date(Date.now() + LIMITS.sessionTtlDays * 24 * 60 * 60 * 1000);
     await this.store.createSession({ userId: user.id, tokenHash, expiresAt });
     return { user: toAuthUser(user), token, tokenHash, csrfToken: createCsrfToken() };
+  }
+
+  // Password reset: single-use, time-limited (1 hour), hashed at rest
+  async requestPasswordReset(email: string): Promise<void> {
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await this.store.findUserByEmail(normalizedEmail);
+    // Always return success to avoid email enumeration
+    if (!user) return;
+
+    const { token, tokenHash } = createSessionToken(); // reuse token generation (32 bytes, base64url)
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+    await this.store.createPasswordResetToken({ userId: user.id, tokenHash, expiresAt });
+
+    const resetUrl = `${this.env.APP_URL.replace(/\/$/, "")}/reset-password/${token}`;
+    await this.mailer.sendPasswordResetEmail(user.email, resetUrl);
+  }
+
+  async resetPassword(input: { token: string; password: string }): Promise<void> {
+    const tokenHash = hashToken(input.token);
+    const record = await this.store.findPasswordResetToken(tokenHash);
+    if (!record) {
+      throw new AuthError("VALIDATION_FAILED", "Invalid or expired reset link.");
+    }
+
+    if (input.password.length < 10) {
+      throw new AuthError("VALIDATION_FAILED", "Password must be at least 10 characters.");
+    }
+
+    const user = await this.store.findUserById(record.user_id);
+    if (!user) {
+      throw new AuthError("VALIDATION_FAILED", "Invalid or expired reset link.");
+    }
+
+    await this.store.markPasswordResetTokenUsed(tokenHash);
+    await this.store.updateUserPassword(user.id, hashPassword(input.password));
   }
 }

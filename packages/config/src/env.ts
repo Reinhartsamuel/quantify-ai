@@ -10,7 +10,7 @@ export const envSchema = z.object({
   APP_URL: z.string().url().default("http://localhost:3000"),
   API_URL: z.string().url().default("http://localhost:3001"),
   PORT: z.coerce.number().int().positive().default(3001),
-  DATABASE_URL: z.string().min(1).default("postgres://quantify:quantify@localhost:5432/quantify"),
+  DATABASE_URL: z.string().min(1).default("postgres://quantify:***@localhost:5432/quantify"),
   DB_DRIVER: z.enum(["postgres", "pglite"]).default("postgres"),
   PGLITE_PATH: z.string().default("./.local/pglite"),
   SESSION_SECRET: z.string().min(16).default("dev-only-session-secret-change-me"),
@@ -34,6 +34,13 @@ export const envSchema = z.object({
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   RATE_LIMIT_ENABLED: booleanish.default("true"),
   DATA_ADMIN_TOKEN: z.string().default(""),
+  SMTP_HOST: z.string().default(""),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_USER: z.string().default(""),
+  SMTP_PASS: z.string().default(""),
+  SMTP_FROM: z.string().default(""),
+  RESEND_API_KEY: z.string().default(""),
+  RESEND_FROM: z.string().default(""),
 });
 
 export type Env = z.infer<typeof envSchema>;

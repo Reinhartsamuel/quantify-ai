@@ -21,6 +21,8 @@ import {
   equityQuerySchema,
   generateRequestSchema,
   paginationSchema,
+  resetPasswordSchema,
+  requestPasswordResetSchema,
   saveVersionSchema,
   shareRequestSchema,
   signInSchema,
@@ -289,6 +291,20 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Variables }> {
   app.get("/api/auth/session", async (c) => {
     const current = await auth.getSession(c.req.header("cookie"));
     return c.json({ user: current?.user ?? null });
+  });
+
+  app.post("/api/auth/request-password-reset", async (c) => {
+    await enforceAuthRateLimit(c, store, env, "request-password-reset");
+    const body = await readJson(c, requestPasswordResetSchema);
+    await auth.requestPasswordReset(body.email);
+    return c.json({ success: true });
+  });
+
+  app.post("/api/auth/reset-password", async (c) => {
+    await enforceAuthRateLimit(c, store, env, "reset-password");
+    const body = await readJson(c, resetPasswordSchema);
+    await auth.resetPassword({ token: body.token, password: body.password });
+    return c.json({ success: true });
   });
 
   // ---------------------------------------------------------------- health

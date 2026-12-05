@@ -79,6 +79,11 @@ export default function SignInPage() {
         <button type="submit" className="btn btn-primary btn-lg" disabled={pending}>
           {pending ? "Signing in…" : "Sign in"}
         </button>
+        <p className="small muted" style={{ textAlign: "center", marginTop: 12 }}>
+          <Link href="/forgot-password" className="table-link">
+            Forgot password?
+          </Link>
+        </p>
       </form>
     </AuthShell>
   );

@@ -8,6 +8,22 @@ export const passwordSchema = z
   .min(10, "Password must be at least 10 characters.")
   .max(200);
 
+export const requestPasswordResetSchema = z
+  .object({ email: emailSchema })
+  .strict();
+
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().min(1),
+    password: passwordSchema,
+    confirmPassword: z.string(),
+  })
+  .strict()
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
 export const signUpSchema = z
   .object({
     email: emailSchema,
