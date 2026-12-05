@@ -4,11 +4,51 @@ export type Mailer = {
   sendPasswordResetEmail: (to: string, resetUrl: string) => Promise<void>;
 };
 
+function defaultSender(env: Env): { name: string; email: string } {
+  return {
+    name: env.BREVO_SENDER_NAME || "Quantify",
+    email:
+      env.BREVO_FROM ||
+      env.RESEND_FROM ||
+      env.SMTP_FROM ||
+      `no-reply@${new URL(env.APP_URL).host}`,
+  };
+}
+
 function isConfigured(env: Env): boolean {
   return Boolean(
-    (env.SMTP_HOST && env.SMTP_PORT && env.SMTP_USER && env.SMTP_PASS) ||
-      env.RESEND_API_KEY,
+    env.BREVO_API_KEY ||
+      env.RESEND_API_KEY ||
+      (env.SMTP_HOST && env.SMTP_PORT && env.SMTP_USER && env.SMTP_PASS),
   );
+}
+
+async function sendViaBrevo(
+  env: Env,
+  to: string,
+  subject: string,
+  html: string,
+): Promise<void> {
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": env.BREVO_API_KEY,
+      "content-type": "application/json",
+      accept: "application/json",
+    },
+    body: JSON.stringify({
+      sender: defaultSender(env),
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+    }),
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(
+      `Brevo send failed (${response.status}): ${detail.slice(0, 300)}`,
+    );
+  }
 }
 
 async function sendViaSmtp(
@@ -18,6 +58,7 @@ async function sendViaSmtp(
   html: string,
 ): Promise<void> {
   const nodemailer = await import("nodemailer");
+  const sender = defaultSender(env);
   const transporter = nodemailer.default.createTransport({
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
@@ -25,7 +66,7 @@ async function sendViaSmtp(
     auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
   });
   await transporter.sendMail({
-    from: env.SMTP_FROM ?? `Quantify <no-reply@${new URL(env.APP_URL).host}>`,
+    from: `${sender.name} <${sender.email}>`,
     to,
     subject,
     html,
@@ -39,9 +80,10 @@ async function sendViaResend(
   html: string,
 ): Promise<void> {
   const resend = await import("resend");
+  const sender = defaultSender(env);
   const client = new resend.Resend(env.RESEND_API_KEY);
   await client.emails.send({
-    from: env.RESEND_FROM ?? `Quantify <no-reply@${new URL(env.APP_URL).host}>`,
+    from: `${sender.name} <${sender.email}>`,
     to,
     subject,
     html,
@@ -85,7 +127,10 @@ export function createMailer(env: Env): Mailer {
       const { subject, html } = renderResetEmail(resetUrl);
 
       if (configured) {
-        if (env.RESEND_API_KEY) {
+        // Preference order: Brevo -> Resend -> SMTP.
+        if (env.BREVO_API_KEY) {
+          await sendViaBrevo(env, to, subject, html);
+        } else if (env.RESEND_API_KEY) {
           await sendViaResend(env, to, subject, html);
         } else {
           await sendViaSmtp(env, to, subject, html);

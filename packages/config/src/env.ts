@@ -41,6 +41,9 @@ export const envSchema = z.object({
   SMTP_FROM: z.string().default(""),
   RESEND_API_KEY: z.string().default(""),
   RESEND_FROM: z.string().default(""),
+  BREVO_API_KEY: z.string().default(""),
+  BREVO_FROM: z.string().default(""),
+  BREVO_SENDER_NAME: z.string().default(""),
 });
 
 export type Env = z.infer<typeof envSchema>;
