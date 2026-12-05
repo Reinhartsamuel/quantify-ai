@@ -1,0 +1,62 @@
+name: Deploy
+
+# Deploys quantify-ai to the VPS on every push to main (and on demand).
+# Required repository configuration:
+#   vars.VPS_HOST      - SSH host (hostname or alias)
+#   vars.VPS_IP        - VPS IP address (fallback host / shown in logs)
+#   VPS_SSH_KEY        - SSH private key (prefer a repository *secret*; a var also works)
+# Optional: vars.VPS_USER (defaults to "deploy")
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-quantify
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to VPS (pm2)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.5
+        with:
+          host: ${{ vars.VPS_HOST || vars.VPS_IP }}
+          username: ${{ vars.VPS_USER || 'deploy' }}
+          key: ${{ secrets.VPS_SSH_KEY || vars.VPS_SSH_KEY }}
+          port: 22
+          script_stop: true
+          script: |
+            set -euo pipefail
+            echo "Deploying quantify-ai to ${{ vars.VPS_HOST }} (${{ vars.VPS_IP }})"
+
+            cd /home/deploy/repos/quantify-ai
+
+            # Deploy exactly what is on origin/main. Any uncommitted server-side
+            # changes are stashed first (recoverable via `git stash list`).
+            git fetch origin main
+            git stash push --include-untracked -m "deploy-autostash-$(date +%Y%m%d-%H%M%S)" >/dev/null 2>&1 || true
+            git reset --hard origin/main
+
+            export PATH="$HOME/.bun/bin:$HOME/.nvm/versions/node/v26.13.1/bin:$PATH"
+
+            bun install
+            NEXT_PUBLIC_API_URL="" bun run build
+
+            # Standalone output does not include .next/static — copy it in.
+            mkdir -p apps/web/.next/standalone/apps/web/.next
+            rm -rf apps/web/.next/standalone/apps/web/.next/static
+            cp -r apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
+
+            # Rolling reload + persist the process list so the saved build follows the update.
+            pm2 startOrReload ecosystem.config.cjs
+            pm2 save
+
+            sleep 5
+            curl -fsS http://127.0.0.1:3001/api/health >/dev/null
+            curl -fsS http://127.0.0.1:3005/ >/dev/null
+
+            echo "✅ Deploy complete — quantify-ai is built and running on pm2."
