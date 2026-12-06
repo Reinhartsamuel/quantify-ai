@@ -67,9 +67,13 @@ describe("API product loop", () => {
         { headers: session.headers },
       );
       expect(trades.status).toBe(200);
-      const tradesBody = (await trades.json()) as { items: Array<{ sequenceNumber: number }> };
+      const tradesBody = (await trades.json()) as {
+        items: Array<{ sequenceNumber: number; side: string }>;
+      };
       expect(tradesBody.items.length).toBeGreaterThan(0);
       expect(tradesBody.items[0]?.sequenceNumber).toBe(1);
+      // The trades table's Side column is driven by this field.
+      expect(tradesBody.items[0]?.side).toBe("long");
 
       const equity = await app.request(
         `/api/v1/backtests/${submitted.backtestId}/equity-curve?maxPoints=200`,
@@ -84,7 +88,13 @@ describe("API product loop", () => {
       });
       expect(csv.status).toBe(200);
       expect(csv.headers.get("content-type")).toContain("text/csv");
-      expect(await csv.text()).toContain("sequence,side,entry_time");
+      const csvText = await csv.text();
+      expect(csvText).toContain("sequence,side,entry_time");
+      // CSV keeps the same side value the API/trades table surface.
+      const [csvHeader, csvFirstRow] = csvText.split("\n");
+      const sideColumn = (csvHeader ?? "").split(",").indexOf("side");
+      expect(sideColumn).toBeGreaterThan(-1);
+      expect((csvFirstRow ?? "").split(",")[sideColumn]).toBe("long");
 
       const share = await app.request(`/api/v1/backtests/${submitted.backtestId}/share`, {
         method: "POST",

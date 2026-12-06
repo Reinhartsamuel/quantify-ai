@@ -214,7 +214,13 @@ export type BacktestJobDto = {
 
 export type TradeDto = {
   sequenceNumber: number;
-  side: "long";
+  /**
+   * Position direction of the round-trip trade. The engine is a long-only spot
+   * simulator, so this is currently always "long" — a trade opened with a BUY
+   * at entry and closed with a SELL at exit. Kept as a union so a future short
+   * engine can populate it without a schema change.
+   */
+  side: "long" | "short";
   entryTime: string;
   exitTime: string;
   entryPrice: number;
@@ -229,5 +235,26 @@ export type TradeDto = {
 };
 
 export type EquityPointDto = { timestamp: number; equity: number; drawdownPct: number };
+
+export type CandleDto = {
+  timestamp: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+};
+
+export type BacktestCandlesDto = {
+  symbol: Market["symbol"];
+  timeframe: Market["timeframe"];
+  venue: string;
+  provider: string;
+  endpoint: string;
+  candleCount: number;
+  firstTimestamp: number | null;
+  lastTimestamp: number | null;
+  candles: CandleDto[];
+};
 
 export type Paginated<T> = { items: T[]; nextCursor: string | null };

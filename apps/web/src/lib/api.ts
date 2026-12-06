@@ -2,7 +2,9 @@
 
 import type {
   ApiError,
+  BacktestCandlesDto,
   BacktestJobDto,
+  CandleDto,
   EquityPointDto,
   Paginated,
   SessionUser,
@@ -13,7 +15,9 @@ import type {
 
 export type {
   ApiError,
+  BacktestCandlesDto,
   BacktestJobDto,
+  CandleDto,
   EquityPointDto,
   Paginated,
   SessionUser,
@@ -229,10 +233,27 @@ export const api = {
       `/api/v1/backtests${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
     ),
   getBacktest: (id: string) => request<BacktestDetail>(`/api/v1/backtests/${id}`),
-  getTrades: (id: string, cursor?: string) =>
-    request<Paginated<TradeDto>>(
-      `/api/v1/backtests/${id}/trades${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
-    ),
+  getCandles: (id: string) => request<BacktestCandlesDto>(`/api/v1/backtests/${id}/candles`),
+  getTrades: (id: string, cursor?: string, limit?: number) => {
+    const search = new URLSearchParams();
+    if (cursor) search.set("cursor", cursor);
+    if (limit) search.set("limit", String(limit));
+    const suffix = search.toString();
+    return request<Paginated<TradeDto>>(
+      `/api/v1/backtests/${id}/trades${suffix ? `?${suffix}` : ""}`,
+    );
+  },
+  getAllTrades: async (id: string): Promise<TradeDto[]> => {
+    const items: TradeDto[] = [];
+    let cursor: string | undefined;
+    for (;;) {
+      const page = await api.getTrades(id, cursor, 100);
+      items.push(...page.items);
+      if (!page.nextCursor || page.items.length === 0) break;
+      cursor = page.nextCursor;
+    }
+    return items;
+  },
   getEquity: (id: string) =>
     request<{ points: EquityPointDto[] }>(`/api/v1/backtests/${id}/equity-curve?maxPoints=2000`),
   shareBacktest: (id: string, days = 14) =>

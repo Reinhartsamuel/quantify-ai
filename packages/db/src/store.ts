@@ -15,6 +15,7 @@ import type {
   StrategyVersionRecord,
   TradeRecord,
   UserRecord,
+  WaitlistRecord,
 } from "./types.js";
 
 function uuid(): string {
@@ -846,6 +847,19 @@ export class Store {
   }
 }
 
+  async insertWaitlist(email: string): Promise<WaitlistRecord> {
+    const id = uuid();
+    await this.client.query<WaitlistRecord>(
+      "INSERT INTO waitlist (id, email, created_at) VALUES ($1::uuid, $2, now()) RETURNING id, email, to_char(created_at, 'YYYY-MM-DD' || ' ' || to_char(created_at, 'HH24:MI:SS'))",
+      [id, email],
+    );
+  }
+
+  async listWaitlist(): Promise<WaitlistRecord[]> {
+    return this.client.query<WaitlistRecord>(
+      "SELECT id, email, to_char(created_at, 'YYYY-MM-DD' || ' ' || to_char(created_at, 'HH24:MI:SS')) AS created_at FROM waitlist ORDER BY created_at DESC"
+    );
+  }
 async function insertMany(
   client: SqlClient,
   prefix: string,
