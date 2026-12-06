@@ -2,6 +2,7 @@
 
 import {
   BookOpen,
+  ChevronLeft,
   ChevronRight,
   FlaskConical,
   LayoutDashboard,
@@ -13,6 +14,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { useSession } from "./session";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -36,24 +38,48 @@ function titleFor(pathname: string): string {
   return "Workspace";
 }
 
+function useSidebarState() {
+  const [collapsed, setCollapsed] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    const stored = localStorage.getItem("sidebar-collapsed");
+    if (stored !== null) {
+      setCollapsed(stored === "true");
+    }
+  }, []);
+
+  const toggle = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    localStorage.setItem("sidebar-collapsed", String(next));
+  };
+
+  return { collapsed: mounted && collapsed, toggle };
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user } = useSession();
+  const { collapsed, toggle } = useSidebarState();
   const active = (href: string) =>
     pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`));
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${collapsed ? " collapsed" : ""}`}>
       <aside className="rail">
         <div>
           <Link href="/dashboard" className="brand" aria-label="Quantify dashboard">
             <span className="brand-mark">Q</span>
-            <span>
-              <span className="brand-name">Quantify</span>
-              <span className="tiny muted" style={{ display: "block" }}>
-                Strategy lab
+            {!collapsed && (
+              <span>
+                <span className="brand-name">Quantify</span>
+                <span className="tiny muted" style={{ display: "block" }}>
+                  Strategy lab
+                </span>
               </span>
-            </span>
+            )}
           </Link>
           <nav className="rail-nav" aria-label="Main navigation" style={{ marginTop: 18 }}>
             {nav.map((item) => (
@@ -64,20 +90,39 @@ export function AppShell({ children }: { children: ReactNode }) {
                 aria-current={active(item.href) ? "page" : undefined}
               >
                 <item.icon size={16} aria-hidden />
-                {item.label}
+                {!collapsed && <span>{item.label}</span>}
               </Link>
             ))}
           </nav>
         </div>
         <div className="rail-footer">
-          <Link href="/strategies/new" className="btn btn-primary btn-sm" style={{ width: "100%" }}>
-            <Sparkles size={14} aria-hidden />
-            Start a strategy
-          </Link>
+          {!collapsed && (
+            <Link
+              href="/strategies/new"
+              className="btn btn-primary btn-sm"
+              style={{ width: "100%" }}
+            >
+              <Sparkles size={14} aria-hidden />
+              Start a strategy
+            </Link>
+          )}
           <div className="tiny faint" style={{ padding: "4px 2px" }}>
             Simulation only. No live orders.
           </div>
         </div>
+        <button
+          type="button"
+          className="rail-toggle"
+          onClick={toggle}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!collapsed}
+        >
+          {collapsed ? (
+            <ChevronRight size={16} aria-hidden />
+          ) : (
+            <ChevronLeft size={16} aria-hidden />
+          )}
+        </button>
       </aside>
 
       <div className="main">

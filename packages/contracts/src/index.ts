@@ -3,6 +3,8 @@ import { strategySpecSchema } from "@quantify/strategy-spec";
 import { z } from "zod";
 
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
+
+export const waitlistSchema = z.object({ email: emailSchema }).strict();
 export const passwordSchema = z
   .string()
   .min(10, "Password must be at least 10 characters.")

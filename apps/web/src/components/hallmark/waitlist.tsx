@@ -1,8 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { Mail, Check, AlertCircle } from "lucide-react";
 
 export function WaitlistForm() {
   const [email, setEmail] = useState("");
@@ -66,17 +64,21 @@ export function WaitlistForm() {
         className="w-full py-2.5 px-4 rounded-md text-sm font-medium transition-colors focus-state:outline-none focus-state:ring-2 focus-state:ring-ring focus-state:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed bg-primary text-primary-foreground hover:bg-primary/90"
       >
         {submitting ? (
-          <span className="inline-block animate-spin h-4 w-4 mr-2"></span>
-          Adding...
+          <>
+            <span className="inline-block animate-spin h-4 w-4 mr-2" />
+            Adding...
+          </>
         ) : (
           "Join waitlist"
         )}
       </button>
       
       {status && (
-        <div className="mt-3 text-sm {
-          status.includes("Thanks") ? "text-success" : "text-destructive"
-        }">
+        <div
+          className={`mt-3 text-sm ${
+            status.includes("Thanks") ? "text-success" : "text-destructive"
+          }`}
+        >
           {status}
         </div>
       )}

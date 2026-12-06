@@ -99,6 +99,12 @@ export type Availability = {
   workshopRange: { startTime: string; endTime: string };
 };
 
+export type WaitlistItem = {
+  id: string;
+  email: string;
+  created_at: string;
+};
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
 export class ApiClientError extends Error {
@@ -277,6 +283,7 @@ export const api = {
   listStrategyBacktests: (id: string) =>
     request<{ items: BacktestJobDto[] }>(`/api/v1/strategies/${id}/backtests`),
   me: () => request<{ user: SessionUser }>("/api/v1/me"),
+  listWaitlist: () => request<{ items: WaitlistItem[] }>("/api/waitlist"),
 };
 
 export function isApiError(error: unknown): error is ApiClientError {

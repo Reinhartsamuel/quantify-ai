@@ -5,6 +5,7 @@ import { ArrowLeft, Download, GitBranch, Loader2, Share2, ShieldAlert, Trash2 } 
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { BacktestCandleChart } from "@/components/backtest-candle-chart";
 import { EquityChart } from "@/components/equity-chart";
 import { Metric } from "@/components/metric";
 import { PageHeader } from "@/components/page-header";
@@ -41,7 +42,12 @@ export default function BacktestResultPage() {
   });
   const trades = useQuery({
     queryKey: ["trades", id],
-    queryFn: () => api.getTrades(id),
+    queryFn: () => api.getAllTrades(id),
+    enabled: completed,
+  });
+  const candles = useQuery({
+    queryKey: ["candles", id],
+    queryFn: () => api.getCandles(id),
     enabled: completed,
   });
 
@@ -190,8 +196,9 @@ export default function BacktestResultPage() {
   }
 
   const summary = job.summary;
-  const tradeItems = trades.data?.items ?? [];
+  const tradeItems = trades.data ?? [];
   const equityPoints = (equity.data?.points ?? []) as EquityPointDto[];
+  const candleData = candles.data;
 
   return (
     <div className="page">
@@ -324,6 +331,60 @@ export default function BacktestResultPage() {
           </div>
 
           <div className="section-title">
+            <h2>Strategy rules</h2>
+            <Link
+              href={`/strategies/${job.strategyId}/versions/${job.strategyVersionId}`}
+              className="small table-link"
+            >
+              Open version
+            </Link>
+          </div>
+          {spec ? (
+            <div className="card card-pad" style={{ marginBottom: 20 }}>
+              <p className="tiny muted" style={{ marginTop: 0 }}>
+                The exact rules saved in strategy v{job.versionNumber}, as authored in the strategy
+                builder.
+              </p>
+              <SpecSummary spec={spec} />
+            </div>
+          ) : (
+            <div className="notice notice-warning" style={{ marginBottom: 20 }}>
+              The strategy rules for this version are not available.
+            </div>
+          )}
+
+          <div className="section-title">
+            <h2>Price action and trade markers</h2>
+            <span className="tiny muted">
+              {candleData
+                ? `${candleData.provider} · ${candleData.symbol} ${candleData.timeframe} · ${candleData.candleCount.toLocaleString()} candles`
+                : "Loading OHLCV…"}
+            </span>
+          </div>
+          <div className="card card-pad">
+            {candles.isError ? (
+              <ErrorState
+                message={
+                  isApiError(candles.error)
+                    ? candles.error.message
+                    : "Could not load the OHLCV series for this backtest."
+                }
+                retry={() => void candles.refetch()}
+              />
+            ) : candles.isLoading || !candleData ? (
+              <div className="skeleton" style={{ height: 440 }} />
+            ) : (
+              <BacktestCandleChart
+                candles={candleData.candles}
+                trades={tradeItems}
+                symbol={candleData.symbol}
+                timeframe={candleData.timeframe}
+                provider={candleData.provider}
+              />
+            )}
+          </div>
+
+          <div className="section-title">
             <h2>Equity and drawdown</h2>
             <span className="tiny muted">
               {equityPoints.length.toLocaleString()} points · values in IDR
@@ -359,6 +420,7 @@ export default function BacktestResultPage() {
                 <thead>
                   <tr>
                     <th>#</th>
+                    <th>Side</th>
                     <th>Entry</th>
                     <th>Exit</th>
                     <th style={{ textAlign: "right" }}>Entry price</th>
@@ -374,6 +436,20 @@ export default function BacktestResultPage() {
                   {tradeItems.map((trade) => (
                     <tr key={trade.sequenceNumber}>
                       <td className="mono">{trade.sequenceNumber}</td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            trade.side === "short" ? "badge-negative" : "badge-positive"
+                          }`}
+                          title={
+                            trade.side === "short"
+                              ? "Short trade — opened with a sell at entry, closed with a buy at exit"
+                              : "Long trade — opened with a buy at entry, closed with a sell at exit"
+                          }
+                        >
+                          {trade.side === "short" ? "Sell" : "Buy"}
+                        </span>
+                      </td>
                       <td className="tiny mono">{formatDateTime(trade.entryTime)}</td>
                       <td className="tiny mono">{formatDateTime(trade.exitTime)}</td>
                       <td className="num">{formatIdr(trade.entryPrice)}</td>
@@ -455,21 +531,6 @@ export default function BacktestResultPage() {
                 ))}
               </ul>
             </div>
-          ) : null}
-
-          {spec ? (
-            <>
-              <div className="section-title">
-                <h2>Rules tested</h2>
-                <Link
-                  href={`/strategies/${job.strategyId}/versions/${job.strategyVersionId}`}
-                  className="small table-link"
-                >
-                  Open version
-                </Link>
-              </div>
-              <SpecSummary spec={spec} />
-            </>
           ) : null}
         </>
       )}

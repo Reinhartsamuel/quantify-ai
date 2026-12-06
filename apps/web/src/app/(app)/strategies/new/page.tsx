@@ -1,11 +1,19 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Loader2, Plus, Save, Sparkles, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  ArrowUp,
+  Loader2,
+  Plus,
+  Save,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { PageHeader } from "@/components/page-header";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { conditionText, SpecSummary } from "@/components/spec-summary";
 import { ErrorState } from "@/components/states";
 import {
@@ -14,6 +22,7 @@ import {
   type GeneratedResult,
   isApiError,
   type StrategySpecLike,
+  type StrategyTemplate,
 } from "@/lib/api";
 
 type Indicator = {
@@ -27,11 +36,50 @@ type Indicator = {
 type Operand = { price?: string; indicator?: string; output?: string; constant?: number };
 type Leaf = { operator: string; left: Operand; right: Operand };
 
+type SymbolOption = "BTC/IDR" | "ETH/IDR";
+type TimeframeOption = "1h" | "4h";
+
 const operators = [
   { value: "crosses_above", label: "crosses above" },
   { value: "crosses_below", label: "crosses below" },
   { value: "greater_than", label: "is greater than" },
   { value: "less_than", label: "is less than" },
+];
+
+// On-brand examples surfaced under the composer ("Try an example").
+const examples: {
+  label: string;
+  prompt: string;
+  symbol: SymbolOption;
+  timeframe: TimeframeOption;
+}[] = [
+  {
+    label: "EMA crossover on BTC 1h",
+    prompt:
+      "Buy BTC on 1h when the 20 EMA crosses above the 50 EMA, and exit when it crosses below.",
+    symbol: "BTC/IDR",
+    timeframe: "1h",
+  },
+  {
+    label: "RSI mean reversion on ETH 1h",
+    prompt: "Buy ETH on 1h when RSI(14) recovers above 30, and exit when RSI rises above 70.",
+    symbol: "ETH/IDR",
+    timeframe: "1h",
+  },
+  {
+    label: "Bollinger reversion on BTC 4h",
+    prompt:
+      "Buy BTC on 4h when price closes back above the lower Bollinger band (20, 2σ), and exit when it closes above the upper band.",
+    symbol: "BTC/IDR",
+    timeframe: "4h",
+  },
+  {
+    label: "SMA crossover 10/30 on BTC 1h",
+    prompt:
+      "Buy BTC on 1h when the 10 SMA crosses above the 30 SMA, and exit when it crosses below.",
+    symbol: "BTC/IDR",
+    timeframe: "1h",
+  },
 ];
 
 function clone<T>(value: T): T {
@@ -124,7 +172,7 @@ function OperandEditor({
   );
 }
 
-function BuilderPage() {
+function StudioPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
@@ -136,15 +184,21 @@ function BuilderPage() {
   const [spec, setSpec] = useState<StrategySpecLike | null>(null);
   const [prompt, setPrompt] = useState("");
   const [sourcePrompt, setSourcePrompt] = useState<string | undefined>();
-  const [symbol, setSymbol] = useState<"BTC/IDR" | "ETH/IDR">("BTC/IDR");
-  const [timeframe, setTimeframe] = useState<"1h" | "4h">("1h");
+  const [symbol, setSymbol] = useState<SymbolOption>("BTC/IDR");
+  const [timeframe, setTimeframe] = useState<TimeframeOption>("1h");
   const [questions, setQuestions] = useState<string[]>([]);
   const [assumptions, setAssumptions] = useState<string[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [explanation, setExplanation] = useState<string | undefined>();
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const appliedTemplate = useRef<string | null>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
+
+  function scrollToResult() {
+    requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth" }));
+  }
 
   const templates = useQuery({
     queryKey: ["templates"],
@@ -166,18 +220,27 @@ function BuilderPage() {
     setPrompt(version.sourcePrompt ?? "");
   }, [fromVersion.data, spec]);
 
+  const loadTemplate = useCallback((template: StrategyTemplate) => {
+    appliedTemplate.current = template.id;
+    setSpec(clone(template.spec));
+    setSymbol(template.spec.market.symbol as SymbolOption);
+    setTimeframe(template.spec.market.timeframe as TimeframeOption);
+    setSourcePrompt(template.description);
+    setPrompt(template.description);
+    setQuestions([]);
+    setWarnings([]);
+    setGenerateError(null);
+    setExplanation(undefined);
+    setAssumptions([`Started from the "${template.name}" template.`]);
+    requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth" }));
+  }, []);
+
   useEffect(() => {
     if (!templateId || appliedTemplate.current === templateId) return;
     const template = templates.data?.templates.find((item) => item.id === templateId);
     if (!template) return;
-    appliedTemplate.current = templateId;
-    setSpec(clone(template.spec));
-    setSymbol(template.spec.market.symbol);
-    setTimeframe(template.spec.market.timeframe);
-    setSourcePrompt(template.description);
-    setPrompt(template.description);
-    setAssumptions([`Started from the "${template.name}" template.`]);
-  }, [templateId, templates.data]);
+    loadTemplate(template);
+  }, [templateId, templates.data, loadTemplate]);
 
   const generate = useMutation({
     mutationFn: () => api.generate({ prompt, symbol, timeframe }),
@@ -196,11 +259,13 @@ function BuilderPage() {
           result.explanation ?? "This request is outside the supported strategy schema.",
         );
       }
+      scrollToResult();
     },
     onError: (cause) => {
       setGenerateError(
         isApiError(cause) ? cause.message : "Generation failed. Try a template instead.",
       );
+      scrollToResult();
     },
   });
 
@@ -296,80 +361,77 @@ function BuilderPage() {
     });
   }
 
+  function applyExample(example: (typeof examples)[number]) {
+    setPrompt(example.prompt);
+    setSymbol(example.symbol);
+    setTimeframe(example.timeframe);
+    setGenerateError(null);
+  }
+
   return (
     <div className="page">
-      <PageHeader
-        title="Strategy builder"
-        description="Describe the idea, then inspect and edit the exact rules. AI output is a proposal, never a hidden decision."
-        meta={
-          strategyId ? (
-            <span className="badge">Editing saved strategy · new changes create a new version</span>
-          ) : (
-            <span className="badge">Unsaved draft</span>
-          )
-        }
-      />
+      <div className="studio-wrap">
+        <div className="studio-hero">
+          <span className="studio-badge">
+            <Sparkles size={12} aria-hidden />
+            Strategy studio
+          </span>
+          <h1 className="studio-title">Describe a trading idea</h1>
+          <p className="studio-sub">
+            Plain language in, a reviewable rule set out. The AI proposes rules and marks every
+            assumption. Nothing runs until you confirm it.
+          </p>
+        </div>
 
-      <div className="builder">
-        <div className="builder-col">
-          <div className="card">
-            <div className="card-head">
-              <div>
-                <h2 style={{ fontSize: 15 }}>1. Intent</h2>
-                <p className="tiny muted">Plain language. Specific indicators help.</p>
-              </div>
+        <div className="composer">
+          <label className="sr-only" htmlFor="prompt">
+            Describe your trading idea
+          </label>
+          <textarea
+            id="prompt"
+            value={prompt}
+            maxLength={4000}
+            onChange={(event) => setPrompt(event.target.value)}
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                if (prompt.trim().length >= 8 && !generate.isPending) generate.mutate();
+              }
+            }}
+            placeholder="Buy BTC on 1h when the 20 EMA crosses above the 50 EMA, and exit when it crosses below."
+          />
+          <div className="composer-row">
+            <div className="row" style={{ gap: 8 }}>
+              <fieldset className="chip-group">
+                <legend className="sr-only">Symbol</legend>
+                {(["BTC/IDR", "ETH/IDR"] as SymbolOption[]).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    className={`chip${symbol === option ? " active" : ""}`}
+                    aria-pressed={symbol === option}
+                    onClick={() => setSymbol(option)}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </fieldset>
+              <fieldset className="chip-group">
+                <legend className="sr-only">Timeframe</legend>
+                {(["1h", "4h"] as TimeframeOption[]).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    className={`chip${timeframe === option ? " active" : ""}`}
+                    aria-pressed={timeframe === option}
+                    onClick={() => setTimeframe(option)}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </fieldset>
             </div>
-            <div className="card-body stack-sm">
-              <div className="field">
-                <label htmlFor="prompt">Describe your strategy</label>
-                <textarea
-                  id="prompt"
-                  className="textarea"
-                  value={prompt}
-                  maxLength={4000}
-                  onChange={(event) => setPrompt(event.target.value)}
-                  placeholder="Buy BTC on 1h when the 20 EMA crosses above the 50 EMA, and exit when it crosses below."
-                />
-                <span className="field-hint">{prompt.length}/4000 characters</span>
-              </div>
-              <div className="inline-fields">
-                <div className="field">
-                  <label htmlFor="symbol">Symbol</label>
-                  <select
-                    id="symbol"
-                    className="select"
-                    value={symbol}
-                    onChange={(event) => {
-                      const value = event.target.value as "BTC/IDR" | "ETH/IDR";
-                      setSymbol(value);
-                      updateSpec((draft) => {
-                        draft.market.symbol = value;
-                      });
-                    }}
-                  >
-                    <option value="BTC/IDR">BTC/IDR</option>
-                    <option value="ETH/IDR">ETH/IDR</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="timeframe">Timeframe</label>
-                  <select
-                    id="timeframe"
-                    className="select"
-                    value={timeframe}
-                    onChange={(event) => {
-                      const value = event.target.value as "1h" | "4h";
-                      setTimeframe(value);
-                      updateSpec((draft) => {
-                        draft.market.timeframe = value;
-                      });
-                    }}
-                  >
-                    <option value="1h">1 hour</option>
-                    <option value="4h">4 hours</option>
-                  </select>
-                </div>
-              </div>
+            <div className="row" style={{ gap: 12 }}>
+              <span className="tiny faint mono">{prompt.length}/4000</span>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -379,470 +441,467 @@ function BuilderPage() {
                 {generate.isPending ? (
                   <Loader2 size={15} className="spin" aria-hidden />
                 ) : (
-                  <Sparkles size={15} aria-hidden />
+                  <ArrowUp size={15} aria-hidden />
                 )}
-                {generate.isPending ? "Generating…" : "Generate rules"}
+                {generate.isPending ? "Generating…" : "Generate"}
               </button>
-              <p className="tiny faint">
-                The provider may propose defaults. Defaults are listed as assumptions and require
-                your confirmation before saving.
-              </p>
-            </div>
-          </div>
-
-          <div className="card">
-            <div className="card-head">
-              <div>
-                <h2 style={{ fontSize: 15 }}>Templates</h2>
-                <p className="tiny muted">Start from a known-good rule set</p>
-              </div>
-            </div>
-            <div className="card-body template-list">
-              {(templates.data?.templates ?? []).map((template) => (
-                <button
-                  key={template.id}
-                  type="button"
-                  className="template-btn"
-                  onClick={() => {
-                    appliedTemplate.current = template.id;
-                    setSpec(clone(template.spec));
-                    setSymbol(template.spec.market.symbol);
-                    setTimeframe(template.spec.market.timeframe);
-                    setSourcePrompt(template.description);
-                    setPrompt(template.description);
-                    setAssumptions([`Started from the "${template.name}" template.`]);
-                    setQuestions([]);
-                    setGenerateError(null);
-                  }}
-                >
-                  <strong>{template.name}</strong>
-                  <span>{template.teaches}</span>
-                </button>
-              ))}
             </div>
           </div>
         </div>
 
-        <div className="builder-col">
-          {questions.length > 0 ? (
-            <div className="notice notice-warning" role="status">
-              <strong>The AI needs a little more detail:</strong>
-              <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>
-                {questions.map((question) => (
-                  <li key={question}>{question}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {generateError ? (
-            <div className="notice notice-error" role="alert">
-              <div className="row" style={{ alignItems: "flex-start" }}>
-                <AlertTriangle size={15} aria-hidden style={{ marginTop: 2 }} />
-                <span>{generateError}</span>
-              </div>
-            </div>
-          ) : null}
+        <div className="studio-section">
+          <p className="studio-label">Try an example</p>
+          <div className="example-chips">
+            {examples.map((example) => (
+              <button
+                key={example.label}
+                type="button"
+                className="chip"
+                onClick={() => applyExample(example)}
+              >
+                {example.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
-          {!spec ? (
-            <div className="card">
-              <div className="empty">
-                <div className="empty-icon">
-                  <Sparkles size={18} aria-hidden />
-                </div>
-                <h3>No rules yet</h3>
-                <p className="copy">
-                  Generate from a description or choose a template. You will be able to edit every
-                  field before saving.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="card">
-                <div className="card-head">
-                  <div>
-                    <h2 style={{ fontSize: 15 }}>2. Rules</h2>
-                    <p className="tiny muted">Editable structure, not raw JSON</p>
-                  </div>
-                </div>
-                <div className="card-body stack">
-                  <div className="field">
-                    <label htmlFor="name">Strategy name</label>
-                    <input
-                      id="name"
-                      className="input"
-                      value={spec.name}
-                      maxLength={120}
-                      onChange={(event) =>
-                        updateSpec((draft) => {
-                          draft.name = event.target.value;
-                        })
-                      }
-                    />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="description">Description</label>
-                    <input
-                      id="description"
-                      className="input"
-                      value={spec.description}
-                      maxLength={1000}
-                      onChange={(event) =>
-                        updateSpec((draft) => {
-                          draft.description = event.target.value;
-                        })
-                      }
-                    />
-                  </div>
+        <div className="studio-section">
+          <p className="studio-label">Or start from a template</p>
+          <div className="template-grid">
+            {(templates.data?.templates ?? []).map((template) => (
+              <button
+                key={template.id}
+                type="button"
+                className="template-card"
+                onClick={() => loadTemplate(template)}
+              >
+                <strong>{template.name}</strong>
+                <span>{template.teaches}</span>
+              </button>
+            ))}
+            {templates.isLoading
+              ? [0, 1, 2].map((key) => (
+                  <div key={key} className="skeleton" style={{ height: 92 }} />
+                ))
+              : null}
+          </div>
+        </div>
 
-                  <div>
-                    <div className="row-between" style={{ marginBottom: 8 }}>
-                      <h3>Indicators</h3>
-                      <button type="button" className="btn btn-sm" onClick={addIndicator}>
-                        <Plus size={13} aria-hidden /> Add
-                      </button>
+        <div ref={resultRef} />
+
+        {questions.length > 0 ? (
+          <div className="notice notice-warning" role="status" style={{ marginTop: 26 }}>
+            <strong>The AI needs a little more detail:</strong>
+            <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>
+              {questions.map((question) => (
+                <li key={question}>{question}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {generateError ? (
+          <div className="notice notice-error" role="alert" style={{ marginTop: 26 }}>
+            <div className="row" style={{ alignItems: "flex-start" }}>
+              <AlertTriangle size={15} aria-hidden style={{ marginTop: 2 }} />
+              <span>{generateError}</span>
+            </div>
+          </div>
+        ) : null}
+
+        {spec ? (
+          <div className="studio-result">
+            <div className="section-title" style={{ marginTop: 0 }}>
+              <h2>Proposed rule set</h2>
+              <span className="tiny faint">Editable — nothing is saved until you confirm</span>
+            </div>
+
+            <div className="grid-2">
+              <div className="stack">
+                <div className="card">
+                  <div className="card-head">
+                    <div>
+                      <h2 style={{ fontSize: 15 }}>Reviewable rules</h2>
+                      <p className="tiny muted">Plain-language summary of what will run</p>
                     </div>
-                    <div className="stack-sm">
-                      {indicators.map((indicator, index) => (
-                        <div key={indicator.id} className="rule-block">
-                          <div className="inline-fields">
-                            <div className="field">
-                              <span className="tiny muted">ID</span>
-                              <input
-                                className="input mono"
-                                aria-label="Indicator ID"
-                                value={indicator.id}
-                                onChange={(event) =>
-                                  updateIndicator(index, { id: event.target.value })
-                                }
-                              />
-                            </div>
-                            <div className="field">
-                              <span className="tiny muted">Type</span>
-                              <select
-                                className="select"
-                                aria-label="Indicator type"
-                                value={indicator.type}
-                                onChange={(event) =>
-                                  updateIndicator(index, {
-                                    type: event.target.value as Indicator["type"],
-                                  })
-                                }
-                              >
-                                <option value="ema">EMA</option>
-                                <option value="sma">SMA</option>
-                                <option value="rsi">RSI</option>
-                                <option value="bollinger">Bollinger</option>
-                              </select>
-                            </div>
-                            <div className="field">
-                              <span className="tiny muted">Period</span>
-                              <input
-                                className="input mono"
-                                type="number"
-                                aria-label="Indicator period"
-                                min={2}
-                                max={200}
-                                value={indicator.period}
-                                onChange={(event) =>
-                                  updateIndicator(index, { period: Number(event.target.value) })
-                                }
-                              />
-                            </div>
-                            <div className="field">
-                              <span className="tiny muted">Source</span>
-                              <select
-                                className="select"
-                                aria-label="Indicator source"
-                                value={indicator.source}
-                                disabled={
-                                  indicator.type === "rsi" || indicator.type === "bollinger"
-                                }
-                                onChange={(event) =>
-                                  updateIndicator(index, {
-                                    source: event.target.value as Indicator["source"],
-                                  })
-                                }
-                              >
-                                <option value="open">open</option>
-                                <option value="high">high</option>
-                                <option value="low">low</option>
-                                <option value="close">close</option>
-                              </select>
-                            </div>
-                            {indicator.type === "bollinger" ? (
+                  </div>
+                  <div className="card-body stack">
+                    <div className="field">
+                      <label htmlFor="name">Strategy name</label>
+                      <input
+                        id="name"
+                        className="input"
+                        value={spec.name}
+                        maxLength={120}
+                        onChange={(event) =>
+                          updateSpec((draft) => {
+                            draft.name = event.target.value;
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="description">Description</label>
+                      <input
+                        id="description"
+                        className="input"
+                        value={spec.description}
+                        maxLength={1000}
+                        onChange={(event) =>
+                          updateSpec((draft) => {
+                            draft.description = event.target.value;
+                          })
+                        }
+                      />
+                    </div>
+                    <SpecSummary spec={spec} />
+                  </div>
+                </div>
+
+                <div className="card">
+                  <div className="card-head">
+                    <div>
+                      <h2 style={{ fontSize: 15 }}>Rules</h2>
+                      <p className="tiny muted">Editable structure, not raw JSON</p>
+                    </div>
+                  </div>
+                  <div className="card-body stack">
+                    <div>
+                      <div className="row-between" style={{ marginBottom: 8 }}>
+                        <h3>Indicators</h3>
+                        <button type="button" className="btn btn-sm" onClick={addIndicator}>
+                          <Plus size={13} aria-hidden /> Add
+                        </button>
+                      </div>
+                      <div className="stack-sm">
+                        {indicators.map((indicator, index) => (
+                          <div key={indicator.id} className="rule-block">
+                            <div className="inline-fields">
                               <div className="field">
-                                <span className="tiny muted">Std dev</span>
+                                <span className="tiny muted">ID</span>
                                 <input
                                   className="input mono"
-                                  type="number"
-                                  aria-label="Bollinger standard deviations"
-                                  min={1}
-                                  max={3}
-                                  step={0.1}
-                                  value={indicator.stdDev ?? 2}
+                                  aria-label="Indicator ID"
+                                  value={indicator.id}
                                   onChange={(event) =>
-                                    updateIndicator(index, { stdDev: Number(event.target.value) })
+                                    updateIndicator(index, { id: event.target.value })
                                   }
                                 />
                               </div>
-                            ) : null}
-                          </div>
-                          <div className="row" style={{ justifyContent: "flex-end", marginTop: 6 }}>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm btn-danger"
-                              onClick={() => removeIndicator(index)}
-                            >
-                              <Trash2 size={13} aria-hidden /> Remove
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {(["entry", "exit"] as const).map((side) => {
-                    const condition = spec[side];
-                    return (
-                      <div key={side}>
-                        <h3 style={{ marginBottom: 8 }}>{side === "entry" ? "Entry" : "Exit"}</h3>
-                        {isLeaf(condition) ? (
-                          <div className="rule-block stack-sm">
-                            <select
-                              className="select"
-                              aria-label={`${side} operator`}
-                              value={condition.operator}
-                              onChange={(event) =>
-                                setLeaf(side, (leaf) => {
-                                  leaf.operator = event.target.value;
-                                })
-                              }
-                            >
-                              {operators.map((operator) => (
-                                <option key={operator.value} value={operator.value}>
-                                  {operator.label}
-                                </option>
-                              ))}
-                            </select>
-                            <OperandEditor
-                              operand={condition.left}
-                              indicators={indicators}
-                              onChange={(operand) =>
-                                setLeaf(side, (leaf) => {
-                                  leaf.left = operand;
-                                })
-                              }
-                            />
-                            <OperandEditor
-                              operand={condition.right}
-                              indicators={indicators}
-                              onChange={(operand) =>
-                                setLeaf(side, (leaf) => {
-                                  leaf.right = operand;
-                                })
-                              }
-                            />
-                            <p className="tiny muted">{conditionText(condition, spec)}</p>
-                          </div>
-                        ) : (
-                          <div className="notice notice-warning">
-                            This rule uses an AND/OR composition generated from the prompt.
-                            <div className="small" style={{ marginTop: 6 }}>
-                              {conditionText(condition, spec)}
+                              <div className="field">
+                                <span className="tiny muted">Type</span>
+                                <select
+                                  className="select"
+                                  aria-label="Indicator type"
+                                  value={indicator.type}
+                                  onChange={(event) =>
+                                    updateIndicator(index, {
+                                      type: event.target.value as Indicator["type"],
+                                    })
+                                  }
+                                >
+                                  <option value="ema">EMA</option>
+                                  <option value="sma">SMA</option>
+                                  <option value="rsi">RSI</option>
+                                  <option value="bollinger">Bollinger</option>
+                                </select>
+                              </div>
+                              <div className="field">
+                                <span className="tiny muted">Period</span>
+                                <input
+                                  className="input mono"
+                                  type="number"
+                                  aria-label="Indicator period"
+                                  min={2}
+                                  max={200}
+                                  value={indicator.period}
+                                  onChange={(event) =>
+                                    updateIndicator(index, { period: Number(event.target.value) })
+                                  }
+                                />
+                              </div>
+                              <div className="field">
+                                <span className="tiny muted">Source</span>
+                                <select
+                                  className="select"
+                                  aria-label="Indicator source"
+                                  value={indicator.source}
+                                  disabled={
+                                    indicator.type === "rsi" || indicator.type === "bollinger"
+                                  }
+                                  onChange={(event) =>
+                                    updateIndicator(index, {
+                                      source: event.target.value as Indicator["source"],
+                                    })
+                                  }
+                                >
+                                  <option value="open">open</option>
+                                  <option value="high">high</option>
+                                  <option value="low">low</option>
+                                  <option value="close">close</option>
+                                </select>
+                              </div>
+                              {indicator.type === "bollinger" ? (
+                                <div className="field">
+                                  <span className="tiny muted">Std dev</span>
+                                  <input
+                                    className="input mono"
+                                    type="number"
+                                    aria-label="Bollinger standard deviations"
+                                    min={1}
+                                    max={3}
+                                    step={0.1}
+                                    value={indicator.stdDev ?? 2}
+                                    onChange={(event) =>
+                                      updateIndicator(index, {
+                                        stdDev: Number(event.target.value),
+                                      })
+                                    }
+                                  />
+                                </div>
+                              ) : null}
                             </div>
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              style={{ marginTop: 8 }}
-                              onClick={() => replaceWithLeaf(side)}
+                            <div
+                              className="row"
+                              style={{ justifyContent: "flex-end", marginTop: 6 }}
                             >
-                              Replace with a single condition
-                            </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm btn-danger"
+                                onClick={() => removeIndicator(index)}
+                              >
+                                <Trash2 size={13} aria-hidden /> Remove
+                              </button>
+                            </div>
                           </div>
-                        )}
+                        ))}
                       </div>
-                    );
-                  })}
+                    </div>
 
-                  <div>
-                    <h3 style={{ marginBottom: 8 }}>Risk</h3>
-                    <div className="inline-fields">
-                      <div className="field">
-                        <span className="tiny muted">Equity per position (%)</span>
-                        <input
-                          className="input mono"
-                          type="number"
-                          aria-label="Equity per position percent"
-                          min={1}
-                          max={100}
-                          value={spec.risk.positionSizing.value}
-                          onChange={(event) =>
-                            updateSpec((draft) => {
-                              draft.risk.positionSizing.value = Number(event.target.value);
-                            })
-                          }
-                        />
-                      </div>
-                      <div className="field">
-                        <span className="tiny muted">Stop loss (%)</span>
-                        <input
-                          className="input mono"
-                          type="number"
-                          aria-label="Stop loss percent"
-                          min={0.1}
-                          max={50}
-                          step={0.1}
-                          value={spec.risk.stopLossPct ?? ""}
-                          placeholder="None"
-                          onChange={(event) =>
-                            updateSpec((draft) => {
-                              draft.risk.stopLossPct =
-                                event.target.value === "" ? null : Number(event.target.value);
-                            })
-                          }
-                        />
-                      </div>
-                      <div className="field">
-                        <span className="tiny muted">Take profit (%)</span>
-                        <input
-                          className="input mono"
-                          type="number"
-                          aria-label="Take profit percent"
-                          min={0.1}
-                          max={100}
-                          step={0.1}
-                          value={spec.risk.takeProfitPct ?? ""}
-                          placeholder="None"
-                          onChange={(event) =>
-                            updateSpec((draft) => {
-                              draft.risk.takeProfitPct =
-                                event.target.value === "" ? null : Number(event.target.value);
-                            })
-                          }
-                        />
+                    {(["entry", "exit"] as const).map((side) => {
+                      const condition = spec[side];
+                      return (
+                        <div key={side}>
+                          <h3 style={{ marginBottom: 8 }}>{side === "entry" ? "Entry" : "Exit"}</h3>
+                          {isLeaf(condition) ? (
+                            <div className="rule-block stack-sm">
+                              <select
+                                className="select"
+                                aria-label={`${side} operator`}
+                                value={condition.operator}
+                                onChange={(event) =>
+                                  setLeaf(side, (leaf) => {
+                                    leaf.operator = event.target.value;
+                                  })
+                                }
+                              >
+                                {operators.map((operator) => (
+                                  <option key={operator.value} value={operator.value}>
+                                    {operator.label}
+                                  </option>
+                                ))}
+                              </select>
+                              <OperandEditor
+                                operand={condition.left}
+                                indicators={indicators}
+                                onChange={(operand) =>
+                                  setLeaf(side, (leaf) => {
+                                    leaf.left = operand;
+                                  })
+                                }
+                              />
+                              <OperandEditor
+                                operand={condition.right}
+                                indicators={indicators}
+                                onChange={(operand) =>
+                                  setLeaf(side, (leaf) => {
+                                    leaf.right = operand;
+                                  })
+                                }
+                              />
+                              <p className="tiny muted">{conditionText(condition, spec)}</p>
+                            </div>
+                          ) : (
+                            <div className="notice notice-warning">
+                              This rule uses an AND/OR composition generated from the prompt.
+                              <div className="small" style={{ marginTop: 6 }}>
+                                {conditionText(condition, spec)}
+                              </div>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                style={{ marginTop: 8 }}
+                                onClick={() => replaceWithLeaf(side)}
+                              >
+                                Replace with a single condition
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    <div>
+                      <h3 style={{ marginBottom: 8 }}>Risk</h3>
+                      <div className="inline-fields">
+                        <div className="field">
+                          <span className="tiny muted">Equity per position (%)</span>
+                          <input
+                            className="input mono"
+                            type="number"
+                            aria-label="Equity per position percent"
+                            min={1}
+                            max={100}
+                            value={spec.risk.positionSizing.value}
+                            onChange={(event) =>
+                              updateSpec((draft) => {
+                                draft.risk.positionSizing.value = Number(event.target.value);
+                              })
+                            }
+                          />
+                        </div>
+                        <div className="field">
+                          <span className="tiny muted">Stop loss (%)</span>
+                          <input
+                            className="input mono"
+                            type="number"
+                            aria-label="Stop loss percent"
+                            min={0.1}
+                            max={50}
+                            step={0.1}
+                            value={spec.risk.stopLossPct ?? ""}
+                            placeholder="None"
+                            onChange={(event) =>
+                              updateSpec((draft) => {
+                                draft.risk.stopLossPct =
+                                  event.target.value === "" ? null : Number(event.target.value);
+                              })
+                            }
+                          />
+                        </div>
+                        <div className="field">
+                          <span className="tiny muted">Take profit (%)</span>
+                          <input
+                            className="input mono"
+                            type="number"
+                            aria-label="Take profit percent"
+                            min={0.1}
+                            max={100}
+                            step={0.1}
+                            value={spec.risk.takeProfitPct ?? ""}
+                            placeholder="None"
+                            onChange={(event) =>
+                              updateSpec((draft) => {
+                                draft.risk.takeProfitPct =
+                                  event.target.value === "" ? null : Number(event.target.value);
+                              })
+                            }
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
-              </div>
 
-              <details className="card card-pad">
-                <summary className="small muted" style={{ cursor: "pointer" }}>
-                  Advanced JSON (read-only)
-                </summary>
-                <pre
-                  className="mono tiny"
-                  style={{ overflowX: "auto", marginTop: 12, color: "var(--muted)" }}
-                >
-                  {JSON.stringify(spec, null, 2)}
-                </pre>
-              </details>
-            </>
-          )}
-        </div>
-
-        <div className="builder-col">
-          <div className="card">
-            <div className="card-head">
-              <div>
-                <h2 style={{ fontSize: 15 }}>3. Review</h2>
-                <p className="tiny muted">Confirm before saving a version</p>
-              </div>
-            </div>
-            <div className="card-body stack-sm">
-              {!spec ? (
-                <p className="small muted">Rules will appear here after generation.</p>
-              ) : (
-                <>
-                  <SpecSummary spec={spec} />
-                  {assumptions.length > 0 ? (
-                    <div>
-                      <h4 className="tiny muted" style={{ marginBottom: 4 }}>
-                        Assumptions to confirm
-                      </h4>
-                      <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
-                        {assumptions.map((assumption) => (
-                          <li key={assumption} className="muted">
-                            {assumption}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                  {warnings.length > 0 ? (
-                    <div className="notice notice-warning small">
-                      <strong>Warnings</strong>
-                      <ul style={{ margin: "4px 0 0 16px", padding: 0 }}>
-                        {warnings.map((warning) => (
-                          <li key={warning}>{warning}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                  {explanation ? <p className="small muted">{explanation}</p> : null}
-                  {saveError ? (
-                    <ErrorState
-                      title="Could not save"
-                      message={
-                        isApiError(saveError)
-                          ? saveError.message
-                          : "Validation failed. Check the rules."
-                      }
-                    />
-                  ) : null}
+                <div className="card card-pad">
                   <button
                     type="button"
-                    className="btn btn-primary btn-lg"
-                    onClick={() => save.mutate()}
-                    disabled={save.isPending}
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setShowAdvanced((value) => !value)}
+                    aria-expanded={showAdvanced}
                   >
-                    <Save size={15} aria-hidden />
-                    {save.isPending ? "Saving…" : "Save version"}
+                    {showAdvanced ? "Hide" : "Show"} advanced JSON
                   </button>
-                  <p className="tiny faint">
-                    Saving creates an immutable version. You can iterate from it later without
-                    changing previous results.
-                  </p>
-                </>
-              )}
-            </div>
-          </div>
-          <div className="card">
-            <div className="card-body stack-sm">
-              <h3 style={{ fontSize: 14 }}>Next: backtest</h3>
-              <p className="small muted">
-                After saving, choose a date range and run a deterministic simulation. Results show
-                fees, slippage, and data limitations.
-              </p>
-              <Link href="/learn" className="small table-link">
-                How backtesting works <ArrowRight size={12} aria-hidden />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </div>
+                  {showAdvanced ? (
+                    <pre
+                      className="mono tiny"
+                      style={{ overflowX: "auto", marginTop: 12, color: "var(--muted)" }}
+                    >
+                      {JSON.stringify(spec, null, 2)}
+                    </pre>
+                  ) : null}
+                </div>
+              </div>
 
-      {spec ? (
-        <div className="sticky-actions">
-          <button
-            type="button"
-            className="btn"
-            onClick={() => generate.mutate()}
-            disabled={generate.isPending}
-          >
-            Regenerate
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => save.mutate()}
-            disabled={save.isPending}
-          >
-            {save.isPending ? "Saving…" : "Save version"}
-          </button>
-        </div>
-      ) : null}
+              <div className="stack">
+                <div className="card">
+                  <div className="card-head">
+                    <div>
+                      <h2 style={{ fontSize: 15 }}>Confirm</h2>
+                      <p className="tiny muted">Assumptions the AI made; confirm before saving</p>
+                    </div>
+                  </div>
+                  <div className="card-body stack-sm">
+                    {assumptions.length > 0 ? (
+                      <div>
+                        <h4 className="tiny muted" style={{ marginBottom: 4 }}>
+                          Assumptions to confirm
+                        </h4>
+                        <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+                          {assumptions.map((assumption) => (
+                            <li key={assumption} className="muted">
+                              {assumption}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : (
+                      <p className="small muted">No assumptions were recorded for this proposal.</p>
+                    )}
+                    {warnings.length > 0 ? (
+                      <div className="notice notice-warning small">
+                        <strong>Warnings</strong>
+                        <ul style={{ margin: "4px 0 0 16px", padding: 0 }}>
+                          {warnings.map((warning) => (
+                            <li key={warning}>{warning}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                    {explanation ? <p className="small muted">{explanation}</p> : null}
+                    {saveError ? (
+                      <ErrorState
+                        title="Could not save"
+                        message={
+                          isApiError(saveError)
+                            ? saveError.message
+                            : "Validation failed. Check the rules."
+                        }
+                      />
+                    ) : null}
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-lg"
+                      onClick={() => save.mutate()}
+                      disabled={save.isPending}
+                    >
+                      <Save size={15} aria-hidden />
+                      {save.isPending ? "Saving…" : "Save version"}
+                    </button>
+                    <p className="tiny faint">
+                      Saving creates an immutable version. You can iterate from it later without
+                      changing previous results.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="card">
+                  <div className="card-body stack-sm">
+                    <h3 style={{ fontSize: 14 }}>Next: backtest</h3>
+                    <p className="small muted">
+                      After saving, choose a date range and run a deterministic simulation. Results
+                      show fees, slippage, and data limitations.
+                    </p>
+                    <Link href="/learn" className="small table-link">
+                      How backtesting works <ArrowRight size={12} aria-hidden />
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -856,7 +915,7 @@ export default function NewStrategyPage() {
         </div>
       }
     >
-      <BuilderPage />
+      <StudioPage />
     </Suspense>
   );
 }

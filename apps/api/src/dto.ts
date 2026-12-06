@@ -76,7 +76,9 @@ export function backtestDto(row: BacktestJobRecord): BacktestJobDto {
 export function tradeDto(row: Record<string, unknown>): TradeDto {
   return {
     sequenceNumber: Number(row.sequence_number),
-    side: "long",
+    // Read the direction the engine persisted instead of hardcoding it, so the
+    // API/CSV stay the single source of truth surfaced by the trades table.
+    side: row.side === "short" ? "short" : "long",
     entryTime: iso(row.entry_time),
     exitTime: iso(row.exit_time),
     entryPrice: num(row.entry_price),

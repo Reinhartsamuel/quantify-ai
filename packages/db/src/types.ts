@@ -114,5 +114,9 @@ export type PasswordResetTokenRecord = {
   used_at: string | null;
   created_at: string;
 };
-export type WaitlistRecord = imported("./waitlist");
-export type WaitlistRecord = { id: string; email: string; created_at: string; };
+
+export type WaitlistRecord = {
+  id: string;
+  email: string;
+  created_at: string;
+};

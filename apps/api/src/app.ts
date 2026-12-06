@@ -29,6 +29,7 @@ import {
   signUpSchema,
   submitBacktestSchema,
   updateStrategySchema,
+  waitlistSchema,
 } from "@quantify/contracts";
 import type { Store } from "@quantify/db";
 import type { MarketDataService } from "@quantify/market-data";
@@ -305,6 +306,27 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Variables }> {
     const body = await readJson(c, resetPasswordSchema);
     await auth.resetPassword({ token: body.token, password: body.password });
     return c.json({ success: true });
+  });
+  // ---------------------------------------------------------------- waitlist
+  app.post("/api/waitlist", async (c) => {
+    await enforceAuthRateLimit(c, store, env, "waitlist");
+    const body = await readJson(c, waitlistSchema);
+    try {
+      await store.insertWaitlist(body.email);
+    } catch (error) {
+      // A duplicate signup is a client outcome, not a server error: surface it
+      // as a clean 409 so the form can tell the user instead of logging a 500.
+      if (isUniqueViolation(error)) {
+        throw new ApiException(409, "CONFLICT", "This email is already on the waitlist.");
+      }
+      throw error;
+    }
+    return c.json({ success: true }, 201);
+  });
+  app.get("/api/waitlist", async (c) => {
+    await enforceAuthRateLimit(c, store, env, "waitlist-list");
+    const items = await store.listWaitlist();
+    return c.json({ items });
   });
 
   // ---------------------------------------------------------------- health
@@ -816,6 +838,57 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Variables }> {
     });
   });
 
+  app.get("/api/v1/backtests/:backtestId/candles", async (c) => {
+    const user = c.get("user");
+    const job = await store.getBacktestForUser(c.req.param("backtestId"), user.id);
+    if (!job) throw new ApiException(404, "NOT_FOUND", "Backtest not found.");
+    if (job.status !== "COMPLETED") {
+      throw new ApiException(
+        409,
+        "CONFLICT",
+        "Candles are available once the backtest has completed.",
+      );
+    }
+    const version = await store.getVersion(job.strategy_version_id);
+    const spec = version?.spec_json ? parseStrategySpec(version.spec_json) : null;
+    if (!spec?.ok) {
+      throw new ApiException(422, "VALIDATION_FAILED", "The stored strategy specification is invalid.");
+    }
+    const config = job.config_json as { startTime?: string; endTime?: string } | null;
+    const fromMs = Date.parse(config?.startTime ?? "");
+    const toMs = Date.parse(config?.endTime ?? "");
+    if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) {
+      throw new ApiException(422, "VALIDATION_FAILED", "The stored backtest range is invalid.");
+    }
+    // Reuse the market-data layer so the chart series matches the candles the
+    // backtest actually ran on (same provider, symbol, timeframe and range).
+    const market = await marketData.getCandles({
+      symbol: spec.spec.market.symbol,
+      timeframe: spec.spec.market.timeframe,
+      fromMs,
+      toMs,
+    });
+    const candles = market.candles.map((candle) => ({
+      timestamp: candle.timestamp,
+      open: candle.open,
+      high: candle.high,
+      low: candle.low,
+      close: candle.close,
+      volume: candle.volume,
+    }));
+    return c.json({
+      symbol: spec.spec.market.symbol,
+      timeframe: spec.spec.market.timeframe,
+      venue: spec.spec.market.venue,
+      provider: market.manifest.provider,
+      endpoint: market.manifest.endpoint,
+      candleCount: candles.length,
+      firstTimestamp: candles[0]?.timestamp ?? null,
+      lastTimestamp: candles.at(-1)?.timestamp ?? null,
+      candles,
+    });
+  });
+
   app.get("/api/v1/backtests/:backtestId/equity-curve", async (c) => {
     const user = c.get("user");
     const job = await store.getBacktestForUser(c.req.param("backtestId"), user.id);
@@ -929,6 +1002,11 @@ function parseQuery<S extends ZodType>(c: Context, schema: S): z.infer<S> {
   const raw: Record<string, string> = {};
   for (const [key, value] of new URL(c.req.url).searchParams.entries()) raw[key] = value;
   return schema.parse(raw);
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  // Postgres unique_violation; both postgres.js and PGlite surface it as `code`.
+  return (error as { code?: string } | null)?.code === "23505";
 }
 
 async function enforceAuthRateLimit(
