@@ -5,6 +5,7 @@ import { ArrowLeft, Download, GitBranch, Loader2, Share2, ShieldAlert, Trash2 } 
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { BacktestAnalyticsPanel } from "@/components/backtest-analytics";
 import { BacktestCandleChart } from "@/components/backtest-candle-chart";
 import { EquityChart } from "@/components/equity-chart";
 import { Metric } from "@/components/metric";
@@ -400,6 +401,26 @@ export default function BacktestResultPage() {
               <EquityChart points={equityPoints} mode="drawdown" label="Drawdown percentage" />
             </div>
           </div>
+
+          <div className="section-title">
+            <h2>Advanced analytics</h2>
+            <span className="tiny muted">
+              {job.analytics
+                ? `${job.analytics.tradeCount} closed trades · analytics v${job.analytics.version}`
+                : "Unavailable for this run"}
+            </span>
+          </div>
+          {job.analytics ? (
+            <BacktestAnalyticsPanel
+              analytics={job.analytics}
+              initialCapital={config?.initialCapital ?? null}
+            />
+          ) : (
+            <div className="notice">
+              Advanced analytics are not available for this run. Older backtests predate the
+              analytics engine — re-run the backtest to compute them.
+            </div>
+          )}
 
           <div className="section-title">
             <h2>Trades</h2>

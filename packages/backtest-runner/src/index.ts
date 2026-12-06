@@ -76,6 +76,7 @@ export async function processBacktestJob(
     await store.saveBacktestOutput({
       jobId,
       summary: output.summary,
+      analytics: output.analytics,
       warnings: output.warnings,
       trades: output.trades.map((trade) => ({
         sequence_number: trade.sequenceNumber,

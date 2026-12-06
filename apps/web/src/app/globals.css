@@ -1518,3 +1518,87 @@ fieldset.chip-group {
     align-items: stretch;
   }
 }
+
+/* ------------------------------------------------------ analytics dashboard */
+.analytics-panel {
+  margin-bottom: 16px;
+}
+
+.analytics-panel-head {
+  margin-bottom: 10px;
+}
+
+.analytics-panel-head h3 {
+  font-size: 13px;
+  margin: 0 0 4px;
+}
+
+.analytics-panel-head p {
+  margin: 0;
+}
+
+.analytics-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.analytics-axis {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  fill: var(--muted);
+}
+
+.analytics-stats {
+  grid-template-columns: 130px minmax(0, 1fr);
+  margin-top: 12px;
+}
+
+.mc-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px 0 4px;
+}
+
+.mc-row {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr) 60px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.mc-label {
+  color: var(--muted);
+}
+
+.mc-track {
+  height: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.mc-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 200ms ease-out;
+}
+
+.mc-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .mc-row {
+    grid-template-columns: 120px minmax(0, 1fr) 52px;
+  }
+
+  .analytics-stats {
+    grid-template-columns: 110px minmax(0, 1fr);
+  }
+}

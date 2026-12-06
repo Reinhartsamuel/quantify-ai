@@ -1,6 +1,14 @@
 import { CONDITION_BOUNDS, SYMBOLS, TIMEFRAMES, type VENUE } from "@quantify/config";
+import type { BacktestAnalytics } from "@quantify/performance";
 import { strategySpecSchema } from "@quantify/strategy-spec";
 import { z } from "zod";
+
+/**
+ * The richer analytics payload computed by the backtest engine. Re-exported
+ * (type-only, erased at build time) so the API and web client share a single
+ * definition with `@quantify/performance`.
+ */
+export type { BacktestAnalytics } from "@quantify/performance";
 
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
 
@@ -10,9 +18,7 @@ export const passwordSchema = z
   .min(10, "Password must be at least 10 characters.")
   .max(200);
 
-export const requestPasswordResetSchema = z
-  .object({ email: emailSchema })
-  .strict();
+export const requestPasswordResetSchema = z.object({ email: emailSchema }).strict();
 
 export const resetPasswordSchema = z
   .object({
@@ -204,6 +210,8 @@ export type BacktestJobDto = {
   status: BacktestStatus;
   config: unknown;
   summary: BacktestSummaryDto | null;
+  /** Advanced analytics (drawdowns, distribution, Monte Carlo, validity, …). */
+  analytics: BacktestAnalytics | null;
   warnings: string[];
   errorCode: string | null;
   errorMessage: string | null;

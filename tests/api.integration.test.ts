@@ -55,11 +55,36 @@ describe("API product loop", () => {
       });
       expect(detail.status).toBe(200);
       const detailBody = (await detail.json()) as {
-        backtest: { status: string; summary: { totalTrades: number; endingEquity: number } };
+        backtest: {
+          status: string;
+          summary: { totalTrades: number; endingEquity: number };
+          analytics: {
+            version: string;
+            tradeCount: number;
+            returns: { stats: { count: number } };
+            rollingSharpe: { window: number };
+            monteCarlo: { simulations: number; seed: number };
+            costImpact: { totalNotional: number };
+            riskReturn: unknown[];
+          } | null;
+        };
         disclosure: string;
       };
       expect(detailBody.backtest.status).toBe("COMPLETED");
       expect(detailBody.backtest.summary.totalTrades).toBeGreaterThan(0);
+      // Richer analytics ride along on the detail payload.
+      expect(detailBody.backtest.analytics).not.toBeNull();
+      expect(detailBody.backtest.analytics?.version).toBe("1.0.0");
+      expect(detailBody.backtest.analytics?.tradeCount).toBe(
+        detailBody.backtest.summary.totalTrades,
+      );
+      expect(detailBody.backtest.analytics?.returns.stats.count).toBe(
+        detailBody.backtest.summary.totalTrades,
+      );
+      expect(detailBody.backtest.analytics?.rollingSharpe.window).toBe(12);
+      expect(detailBody.backtest.analytics?.monteCarlo.simulations).toBe(1000);
+      expect(detailBody.backtest.analytics?.costImpact.totalNotional).toBeGreaterThan(0);
+      expect(Array.isArray(detailBody.backtest.analytics?.riskReturn)).toBe(true);
       expect(detailBody.disclosure).toContain("Not investment advice");
 
       const trades = await app.request(

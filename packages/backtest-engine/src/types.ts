@@ -1,6 +1,6 @@
 import { CONDITION_BOUNDS, TIMEFRAME_MS } from "@quantify/config";
 import type { Candle, DataManifest } from "@quantify/market-data";
-import type { BacktestSummary } from "@quantify/performance";
+import type { BacktestAnalytics, BacktestSummary } from "@quantify/performance";
 import type { StrategySpec } from "@quantify/strategy-spec";
 import { z } from "zod";
 
@@ -61,6 +61,8 @@ export type BacktestAssumptions = {
 export type BacktestOutput = {
   status: "COMPLETED";
   summary: BacktestSummary;
+  /** Richer analytics set derived from the trades and equity curve. */
+  analytics: BacktestAnalytics;
   trades: Trade[];
   equityCurve: EquityPoint[];
   warnings: string[];

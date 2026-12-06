@@ -1,4 +1,9 @@
 import { buildManifest, type Candle } from "@quantify/market-data";
+import {
+  ANALYTICS_VERSION,
+  MONTE_CARLO_DEFAULT_SEED,
+  MONTE_CARLO_DEFAULT_SIMULATIONS,
+} from "@quantify/performance";
 import { describe, expect, it } from "vitest";
 import { runBacktest } from "./index.js";
 import type { BacktestConfig } from "./types.js";
@@ -231,5 +236,53 @@ describe("deterministic backtest engine", () => {
       expect(trade.entryFee).toBeGreaterThanOrEqual(0);
       expect(Number.isFinite(trade.netPnl)).toBe(true);
     }
+  });
+});
+
+describe("backtest analytics", () => {
+  it("attaches a full analytics payload derived from trades and the equity curve", () => {
+    const series = candles([100, 101, 102, 103, 99, 98]);
+    const output = runBacktest({
+      spec: roundTrip,
+      candles: series,
+      config: config(),
+      dataManifest: manifest(series),
+      engineVersion: "1.0.0",
+    });
+    const analytics = output.analytics;
+    expect(analytics.version).toBe(ANALYTICS_VERSION);
+    expect(analytics.tradeCount).toBe(output.trades.length);
+    expect(analytics.equityCurve).toHaveLength(output.trades.length + 1);
+    expect(analytics.returns.stats.count).toBe(output.trades.length);
+    expect(analytics.rollingSharpe.window).toBe(12);
+    expect(analytics.monteCarlo.simulations).toBe(MONTE_CARLO_DEFAULT_SIMULATIONS);
+    expect(analytics.monteCarlo.seed).toBe(MONTE_CARLO_DEFAULT_SEED);
+    expect(analytics.costImpact.totalNotional).toBeGreaterThan(0);
+    expect(Array.isArray(analytics.riskReturn)).toBe(true);
+    expect(JSON.stringify(analytics)).not.toMatch(/null,null,null|NaN|Infinity/);
+  });
+
+  it("keeps the summary backward-compatible and the hash stable", () => {
+    const series = candles([100, 101, 102, 103, 99, 98]);
+    const input = {
+      spec: roundTrip,
+      candles: series,
+      config: config(),
+      dataManifest: manifest(series),
+      engineVersion: "1.0.0" as const,
+    };
+    const first = runBacktest(input);
+    const second = runBacktest(input);
+    expect(Object.keys(first.summary)).toEqual([
+      "initialCapital",
+      "endingEquity",
+      "netReturnPct",
+      "maxDrawdownPct",
+      "winRatePct",
+      "totalTrades",
+      "profitFactor",
+      "averageTradeReturnPct",
+    ]);
+    expect(second.metadata.outputHash).toBe(first.metadata.outputHash);
   });
 });

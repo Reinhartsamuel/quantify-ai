@@ -58,6 +58,7 @@ export type BacktestJobRecord = {
   version_number?: number;
   summary_json?: unknown | null;
   warnings_json?: unknown[] | null;
+  analytics_json?: unknown | null;
 };
 
 export type TradeRecord = {

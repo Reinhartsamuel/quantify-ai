@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { readdirSync } from "node:fs";
 import type { Candle, CandleCoverage } from "@quantify/market-data";
 import type { SqlClient } from "./client.js";
 import type {
@@ -391,7 +390,7 @@ export class Store {
   async getBacktestForUser(id: string, userId: string): Promise<BacktestJobRecord | null> {
     const rows = await this.client.query<BacktestJobRecord>(
       `SELECT b.*, v.strategy_id, v.version_number, s.name AS strategy_name,
-              r.summary_json, r.warnings_json
+              r.summary_json, r.analytics_json, r.warnings_json
        FROM backtest_jobs b
        JOIN strategy_versions v ON v.id = b.strategy_version_id
        JOIN strategies s ON s.id = v.strategy_id
@@ -405,7 +404,7 @@ export class Store {
   async getBacktest(id: string): Promise<BacktestJobRecord | null> {
     const rows = await this.client.query<BacktestJobRecord>(
       `SELECT b.*, v.strategy_id, v.version_number, s.name AS strategy_name,
-              r.summary_json, r.warnings_json
+              r.summary_json, r.analytics_json, r.warnings_json
        FROM backtest_jobs b
        JOIN strategy_versions v ON v.id = b.strategy_version_id
        JOIN strategies s ON s.id = v.strategy_id
@@ -517,6 +516,7 @@ export class Store {
   async saveBacktestOutput(input: {
     jobId: string;
     summary: unknown;
+    analytics: unknown;
     warnings: string[];
     trades: TradeRecord[];
     equity: Array<{ timestamp: number; equity: number; drawdownPct: number }>;
@@ -525,11 +525,18 @@ export class Store {
   }): Promise<void> {
     await this.client.transaction(async (tx) => {
       await tx.query(
-        `INSERT INTO backtest_results (id, backtest_job_id, summary_json, warnings_json)
-         VALUES ($1,$2,$3::jsonb,$4::jsonb)
+        `INSERT INTO backtest_results (id, backtest_job_id, summary_json, analytics_json, warnings_json)
+         VALUES ($1,$2,$3::jsonb,$4::jsonb,$5::jsonb)
          ON CONFLICT (backtest_job_id) DO UPDATE SET summary_json = EXCLUDED.summary_json,
+           analytics_json = EXCLUDED.analytics_json,
            warnings_json = EXCLUDED.warnings_json`,
-        [uuid(), input.jobId, JSON.stringify(input.summary), JSON.stringify(input.warnings)],
+        [
+          uuid(),
+          input.jobId,
+          JSON.stringify(input.summary),
+          JSON.stringify(input.analytics),
+          JSON.stringify(input.warnings),
+        ],
       );
       await tx.query("DELETE FROM backtest_trades WHERE backtest_job_id = $1", [input.jobId]);
       await tx.query("DELETE FROM backtest_equity_points WHERE backtest_job_id = $1", [

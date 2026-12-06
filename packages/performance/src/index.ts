@@ -1,3 +1,5 @@
+export * from "./analytics.js";
+
 export type ClosedTrade = {
   netPnl: number;
   entryNotional: number;

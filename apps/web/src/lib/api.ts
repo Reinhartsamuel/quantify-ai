@@ -2,6 +2,7 @@
 
 import type {
   ApiError,
+  BacktestAnalytics,
   BacktestCandlesDto,
   BacktestJobDto,
   CandleDto,
@@ -15,6 +16,7 @@ import type {
 
 export type {
   ApiError,
+  BacktestAnalytics,
   BacktestCandlesDto,
   BacktestJobDto,
   CandleDto,

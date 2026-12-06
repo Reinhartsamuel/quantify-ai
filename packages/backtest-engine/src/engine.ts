@@ -1,6 +1,6 @@
 import type { Candle } from "@quantify/market-data";
 import { hashObject } from "@quantify/market-data";
-import { summarize } from "@quantify/performance";
+import { computeAnalytics, summarize } from "@quantify/performance";
 import { compileStrategy } from "@quantify/strategy-compiler";
 import type { StrategySpec } from "@quantify/strategy-spec";
 import {
@@ -189,6 +189,18 @@ export function runBacktest(input: BacktestInput): BacktestOutput {
     })),
   });
 
+  const analytics = computeAnalytics({
+    initialCapital: config.initialCapital,
+    endingEquity: equity,
+    trades: trades.map((trade) => ({
+      exitTime: trade.exitTime,
+      returnPct: trade.returnPct,
+      netPnl: trade.netPnl,
+      notional: trade.entryPrice * trade.quantity,
+    })),
+    equityCurve,
+  });
+
   const metadataBase = {
     engineVersion: input.engineVersion,
     schemaVersion: input.spec.schemaVersion,
@@ -208,6 +220,7 @@ export function runBacktest(input: BacktestInput): BacktestOutput {
   };
   const outputHash = hashObject({
     summary,
+    analytics,
     trades,
     equityCurve,
     metadata: metadataBase,
@@ -216,6 +229,7 @@ export function runBacktest(input: BacktestInput): BacktestOutput {
   return {
     status: "COMPLETED",
     summary,
+    analytics,
     trades,
     equityCurve,
     warnings,

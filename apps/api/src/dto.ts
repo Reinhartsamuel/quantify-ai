@@ -1,6 +1,7 @@
 import { type BacktestConfig, configHash as computeConfigHash } from "@quantify/backtest-engine";
 import { type Env, LIMITS, WORKSHOP } from "@quantify/config";
 import type {
+  BacktestAnalytics,
   BacktestJobDto,
   BacktestSummaryDto,
   StrategyDto,
@@ -62,6 +63,7 @@ export function backtestDto(row: BacktestJobRecord): BacktestJobDto {
     status: row.status,
     config: row.config_json,
     summary: summary ?? null,
+    analytics: (row.analytics_json as BacktestAnalytics | null) ?? null,
     warnings: Array.isArray(row.warnings_json) ? (row.warnings_json as string[]) : [],
     errorCode: row.error_code,
     errorMessage: row.error_message_safe,
