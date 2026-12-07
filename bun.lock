@@ -136,6 +136,7 @@
       "dependencies": {
         "@quantify/backtest-engine": "workspace:*",
         "@quantify/config": "workspace:*",
+        "@quantify/performance": "workspace:*",
         "@quantify/strategy-spec": "workspace:*",
         "zod": "^3.25.76",
       },

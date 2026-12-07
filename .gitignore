@@ -5,6 +5,9 @@ coverage/
 .env
 .env.*
 !.env.example
+.next-old/
+.next-staging/
+.next-failed/
 *.log
 .local/
 tmp/

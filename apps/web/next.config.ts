@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@quantify/contracts"],
   output: "standalone",
   poweredByHeader: false,
+  // scripts/build.sh builds into .next-staging and swaps it in, so the running
+  // server never sees a half-written build.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   async headers() {
     return [
       {
