@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { conditionText, SpecSummary } from "@/components/spec-summary";
+import { ClarificationPanel } from "@/components/clarification-panel";
 import { ErrorState } from "@/components/states";
 import {
   api,
@@ -243,8 +244,13 @@ function StudioPage() {
   }, [templateId, templates.data, loadTemplate]);
 
   const generate = useMutation({
-    mutationFn: () => api.generate({ prompt, symbol, timeframe }),
-    onSuccess: (result: GeneratedResult) => {
+    mutationFn: (input?: { prompt?: string; timeframe?: TimeframeOption }) =>
+      api.generate({
+        prompt: input?.prompt ?? prompt,
+        symbol,
+        timeframe: input?.timeframe ?? timeframe,
+      }),
+    onSuccess: (result: GeneratedResult, input) => {
       setGenerateError(null);
       setQuestions(result.questions ?? []);
       setAssumptions(result.assumptions ?? []);
@@ -252,7 +258,7 @@ function StudioPage() {
       setExplanation(result.explanation);
       if (result.status === "ok" && result.spec) {
         setSpec(result.spec);
-        setSourcePrompt(prompt);
+        setSourcePrompt(input?.prompt ?? prompt);
       }
       if (result.status === "unsupported") {
         setGenerateError(
@@ -490,14 +496,18 @@ function StudioPage() {
         <div ref={resultRef} />
 
         {questions.length > 0 ? (
-          <div className="notice notice-warning" role="status" style={{ marginTop: 26 }}>
-            <strong>The AI needs a little more detail:</strong>
-            <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>
-              {questions.map((question) => (
-                <li key={question}>{question}</li>
-              ))}
-            </ul>
-          </div>
+          <ClarificationPanel
+            key={questions.join("|")}
+            questions={questions}
+            prompt={prompt}
+            pending={generate.isPending}
+            onRefine={(refined, timeframeOverride) => {
+              if (timeframeOverride) setTimeframe(timeframeOverride);
+              setPrompt(refined);
+              setGenerateError(null);
+              generate.mutate({ prompt: refined, timeframe: timeframeOverride });
+            }}
+          />
         ) : null}
 
         {generateError ? (
