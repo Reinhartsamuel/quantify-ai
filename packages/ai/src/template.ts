@@ -29,6 +29,23 @@ const INJECTION_TERMS = [
   "eval(",
 ];
 
+const OUT_OF_SCOPE_INDICATORS = [
+  "atr",
+  "average true range",
+  "grid",
+  "vwap",
+  "macd",
+  "stochastic",
+  "ichimoku",
+  "adx",
+  "obv",
+  "supertrend",
+  "parabolic",
+];
+
+const SUPPORTED_HINT =
+  "This workshop only backtests long-only spot strategies built from EMA, SMA, RSI, or Bollinger bands. Rephrase your idea with one of those indicators - for example, buy BTC on 1h when the 20 EMA crosses above the 50 EMA, and exit on the reverse cross.";
+
 function hasTerm(text: string, term: string): boolean {
   return new RegExp(`(^|[^a-z0-9])${escapeRegExp(term)}([^a-z0-9]|$)`, "i").test(text);
 }
@@ -245,6 +262,12 @@ export class TemplateProvider implements StrategyGenerationProvider {
           explanation: `This workshop version supports long-only spot strategies on BTC/IDR and ETH/IDR. It cannot simulate ${term}.`,
           provider: "template",
         };
+      }
+    }
+
+    for (const term of OUT_OF_SCOPE_INDICATORS) {
+      if (hasTerm(lower, term) && !/ema|sma|rsi|bollinger|moving average/.test(lower)) {
+        return { status: "unsupported", explanation: SUPPORTED_HINT, provider: "template" };
       }
     }
 

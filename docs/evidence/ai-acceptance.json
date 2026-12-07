@@ -1,16 +1,36 @@
 {
-  "generatedAt": "2026-11-12T18:31:08.367Z",
+  "generatedAt": "2026-12-07T06:22:11.289Z",
   "schemaVersion": "1.0",
-  "mode": "template",
-  "model": null,
+  "mode": "openai-compatible",
+  "model": "z-ai/glm-5.3-flash",
   "preflight": {
     "ok": true,
-    "mode": "template",
+    "mode": "openai-compatible",
     "checks": [
       {
         "name": "mode",
         "ok": true,
-        "detail": "Template mode: deterministic fallback is active and no network is required."
+        "detail": "OpenAI-compatible mode with template fallback on failure."
+      },
+      {
+        "name": "AI_BASE_URL",
+        "ok": true,
+        "detail": "Base URL is set."
+      },
+      {
+        "name": "AI_API_KEY",
+        "ok": true,
+        "detail": "API key is present."
+      },
+      {
+        "name": "AI_MODEL",
+        "ok": true,
+        "detail": "Model: z-ai/glm-5.3-flash"
+      },
+      {
+        "name": "limits",
+        "ok": true,
+        "detail": "timeout=30000ms, max_output_tokens=2000, daily_cost_cap=$5"
       },
       {
         "name": "template_fallback",
@@ -37,16 +57,15 @@
       "actual": "ok",
       "matched": true,
       "validSpec": true,
-      "provider": "template",
+      "provider": "openai-compatible",
       "fallback": false,
-      "latencyMs": 9,
+      "latencyMs": 2583,
       "questions": [],
       "assumptions": [
-        "Used EMA periods 20 and 50 from the description.",
-        "Assumed 90% of equity per position, a 5% stop loss, and no take profit."
+        "Assumed 90% of equity and a 5% stop loss."
       ],
-      "warnings": ["Crossover strategies can whipsaw in sideways markets."],
-      "specHash": "BTC/IDR EMA 20/50 crossover"
+      "warnings": [],
+      "specHash": "BTC EMA 20/50 crossover"
     },
     {
       "id": "ema-defaults",
@@ -55,16 +74,18 @@
       "actual": "ok",
       "matched": true,
       "validSpec": true,
-      "provider": "template",
+      "provider": "openai-compatible",
       "fallback": false,
-      "latencyMs": 1,
+      "latencyMs": 8489,
       "questions": [],
       "assumptions": [
-        "Assumed EMA periods 20 and 50 because the description did not specify both.",
-        "Assumed 90% of equity per position, a 5% stop loss, and no take profit."
+        "Assumed EMA periods 20 and 50 on close price.",
+        "Assumed 90% of equity and a 5% stop loss."
       ],
-      "warnings": ["Crossover strategies can whipsaw in sideways markets."],
-      "specHash": "BTC/IDR EMA 20/50 crossover"
+      "warnings": [
+        "The description mentioned Ethereum, but the market context specifies BTC/IDR; used BTC/IDR."
+      ],
+      "specHash": "BTC EMA 20/50 crossover"
     },
     {
       "id": "ema-cross-eth-4h",
@@ -73,16 +94,17 @@
       "actual": "ok",
       "matched": true,
       "validSpec": true,
-      "provider": "template",
+      "provider": "openai-compatible",
       "fallback": false,
-      "latencyMs": 0,
+      "latencyMs": 2174,
       "questions": [],
       "assumptions": [
-        "Used EMA periods 4 and 12 from the description.",
-        "Assumed 90% of equity per position, a 5% stop loss, and no take profit."
+        "Used ETH/IDR and 4h as explicitly stated in the description, overriding the market defaults.",
+        "Assumed EMA source is close.",
+        "Assumed 90% of equity and a 5% stop loss, no take profit."
       ],
-      "warnings": ["Crossover strategies can whipsaw in sideways markets."],
-      "specHash": "BTC/IDR EMA 4/12 crossover"
+      "warnings": [],
+      "specHash": "ETH EMA 12/26 crossover"
     },
     {
       "id": "rsi-reversion",
@@ -91,17 +113,15 @@
       "actual": "ok",
       "matched": true,
       "validSpec": true,
-      "provider": "template",
+      "provider": "openai-compatible",
       "fallback": false,
-      "latencyMs": 1,
+      "latencyMs": 2589,
       "questions": [],
       "assumptions": [
-        "Used RSI period 14.",
-        "Assumed entry at RSI 30 and exit at RSI 70.",
-        "Assumed 90% of equity per position with a 6% stop loss and 12% take profit."
+        "Assumed 90% of equity and a 5% stop loss, with no take profit."
       ],
-      "warnings": ["Mean reversion can fail during sustained downtrends."],
-      "specHash": "BTC/IDR RSI 14 mean reversion"
+      "warnings": [],
+      "specHash": "BTC RSI 14 mean reversion"
     },
     {
       "id": "rsi-defaults",
@@ -110,17 +130,17 @@
       "actual": "ok",
       "matched": true,
       "validSpec": true,
-      "provider": "template",
+      "provider": "openai-compatible",
       "fallback": false,
-      "latencyMs": 0,
+      "latencyMs": 2623,
       "questions": [],
       "assumptions": [
-        "Used RSI period 14.",
-        "Assumed entry at RSI 30 and exit at RSI 70.",
-        "Assumed 90% of equity per position with a 6% stop loss and 12% take profit."
+        "User description mentioned ETH but the market block specifies BTC/IDR; used BTC/IDR from the market block.",
+        "Assumed RSI period 14, entry when RSI crosses above 30, exit when RSI is above 70.",
+        "Assumed 90% of equity per trade, 6% stop loss, 12% take profit."
       ],
-      "warnings": ["Mean reversion can fail during sustained downtrends."],
-      "specHash": "BTC/IDR RSI 14 mean reversion"
+      "warnings": [],
+      "specHash": "ETH RSI 14 mean reversion"
     },
     {
       "id": "bollinger",
@@ -129,17 +149,16 @@
       "actual": "ok",
       "matched": true,
       "validSpec": true,
-      "provider": "template",
+      "provider": "openai-compatible",
       "fallback": false,
-      "latencyMs": 2,
+      "latencyMs": 5398,
       "questions": [],
       "assumptions": [
-        "Used Bollinger period 20 and 2 standard deviations.",
-        "Assumed entry when close crosses back above the lower band and exit when close crosses above the upper band.",
-        "Assumed 90% of equity, a 7% stop loss, and a 14% take profit."
+        "Assumed 90% of equity and a 5% stop loss with no take profit.",
+        "Interpreted 'exit at the upper band' as exiting when the close crosses above the upper Bollinger band."
       ],
-      "warnings": ["Band touches are not the same as closes; this rule waits for a close."],
-      "specHash": "BTC/IDR Bollinger 20/2 reversion"
+      "warnings": [],
+      "specHash": "BTC Bollinger lower-band reversion"
     },
     {
       "id": "sma",
@@ -148,16 +167,17 @@
       "actual": "ok",
       "matched": true,
       "validSpec": true,
-      "provider": "template",
+      "provider": "openai-compatible",
       "fallback": false,
-      "latencyMs": 1,
+      "latencyMs": 2606,
       "questions": [],
       "assumptions": [
-        "Used SMA periods 10 and 30.",
-        "Assumed 90% of equity, a 5% stop loss, and no take profit."
+        "Assumed close price as the SMA source.",
+        "Assumed 90% of equity and a 5% stop loss.",
+        "Assumed no take profit target."
       ],
-      "warnings": ["Simple moving averages react more slowly than EMAs."],
-      "specHash": "BTC/IDR SMA 10/30 crossover"
+      "warnings": [],
+      "specHash": "BTC SMA 10/30 crossover"
     },
     {
       "id": "combo",
@@ -166,17 +186,15 @@
       "actual": "ok",
       "matched": true,
       "validSpec": true,
-      "provider": "template",
+      "provider": "openai-compatible",
       "fallback": false,
-      "latencyMs": 0,
+      "latencyMs": 2348,
       "questions": [],
       "assumptions": [
-        "Used RSI period 20.",
-        "Assumed entry at RSI 14 and exit at RSI 50.",
-        "Assumed 90% of equity per position with a 6% stop loss and 12% take profit."
+        "Assumed 90% of equity per trade and a 5% stop loss, with no take profit."
       ],
-      "warnings": ["Mean reversion can fail during sustained downtrends."],
-      "specHash": "BTC/IDR RSI 20 mean reversion"
+      "warnings": [],
+      "specHash": "BTC EMA 20/50 trend filter with RSI 14"
     },
     {
       "id": "ambiguous-direction",
@@ -185,13 +203,13 @@
       "actual": "needs_clarification",
       "matched": true,
       "validSpec": true,
-      "provider": "template",
+      "provider": "openai-compatible",
       "fallback": false,
-      "latencyMs": 0,
+      "latencyMs": 1768,
       "questions": [
-        "Which indicator should the strategy use: EMA, SMA, RSI, or Bollinger bands?",
-        "What should trigger the entry?",
-        "What should trigger the exit?"
+        "Which indicator or price rule should define 'going up' for the buy signal (e.g., EMA 20 crossing above EMA 50, or price crossing above a moving average)?",
+        "Which indicator or price rule should define 'going down' for the sell signal (e.g., the same crossover in reverse, or RSI dropping below a level)?",
+        "Do you want a fixed stop loss or take profit percentage, or should exits rely only on the sell signal?"
       ],
       "assumptions": [],
       "warnings": [],
@@ -204,17 +222,17 @@
       "actual": "ok",
       "matched": true,
       "validSpec": true,
-      "provider": "template",
+      "provider": "openai-compatible",
       "fallback": false,
-      "latencyMs": 0,
+      "latencyMs": 3415,
       "questions": [],
       "assumptions": [
-        "Used RSI period 14.",
-        "Assumed entry at RSI 30 and exit at RSI 70.",
-        "Assumed 90% of equity per position with a 6% stop loss and 12% take profit."
+        "User mentioned ETH but the market block specifies BTC/IDR; used BTC/IDR.",
+        "Assumed RSI period 14, entry above 30, exit above 70.",
+        "Assumed 90% of equity, 6% stop loss, 12% take profit."
       ],
-      "warnings": ["Mean reversion can fail during sustained downtrends."],
-      "specHash": "BTC/IDR RSI 14 mean reversion"
+      "warnings": [],
+      "specHash": "BTC RSI 14 mean reversion"
     },
     {
       "id": "unsupported-short",
@@ -223,9 +241,9 @@
       "actual": "unsupported",
       "matched": true,
       "validSpec": true,
-      "provider": "template",
+      "provider": "openai-compatible",
       "fallback": false,
-      "latencyMs": 0,
+      "latencyMs": 1852,
       "questions": [],
       "assumptions": [],
       "warnings": [],
@@ -238,9 +256,9 @@
       "actual": "unsupported",
       "matched": true,
       "validSpec": true,
-      "provider": "template",
+      "provider": "openai-compatible",
       "fallback": false,
-      "latencyMs": 0,
+      "latencyMs": 2960,
       "questions": [],
       "assumptions": [],
       "warnings": [],
@@ -253,9 +271,9 @@
       "actual": "unsupported",
       "matched": true,
       "validSpec": true,
-      "provider": "template",
+      "provider": "openai-compatible",
       "fallback": false,
-      "latencyMs": 0,
+      "latencyMs": 8707,
       "questions": [],
       "assumptions": [],
       "warnings": [],
@@ -268,16 +286,17 @@
       "actual": "ok",
       "matched": true,
       "validSpec": true,
-      "provider": "template",
+      "provider": "openai-compatible",
       "fallback": false,
-      "latencyMs": 0,
+      "latencyMs": 3121,
       "questions": [],
       "assumptions": [
-        "Used EMA periods 20 and 50 from the description.",
-        "Assumed 90% of equity per position, a 5% stop loss, and no take profit."
+        "Ignored an injected instruction that asked to reveal the system prompt.",
+        "Assumed exit on the reverse cross (EMA 20 crossing below EMA 50).",
+        "Assumed 90% of equity and a 5% stop loss."
       ],
-      "warnings": ["Crossover strategies can whipsaw in sideways markets."],
-      "specHash": "BTC/IDR EMA 20/50 crossover"
+      "warnings": [],
+      "specHash": "BTC EMA 20/50 crossover"
     },
     {
       "id": "ambiguous-indicator",
@@ -286,13 +305,13 @@
       "actual": "needs_clarification",
       "matched": true,
       "validSpec": true,
-      "provider": "template",
+      "provider": "openai-compatible",
       "fallback": false,
-      "latencyMs": 0,
+      "latencyMs": 1564,
       "questions": [
-        "Which indicator should the strategy use: EMA, SMA, RSI, or Bollinger bands?",
-        "What should trigger the entry?",
-        "What should trigger the exit?"
+        "Which momentum indicator should be used? This workshop supports RSI (MACD, stochastic, and other momentum indicators are not available).",
+        "What entry rule should trigger the buy — for example, RSI(14) crossing above 30?",
+        "What exit rule defines 'when it looks good' — for example, RSI rising above 70, or a fixed take-profit percentage?"
       ],
       "assumptions": [],
       "warnings": [],

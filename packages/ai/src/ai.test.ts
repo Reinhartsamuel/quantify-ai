@@ -63,6 +63,16 @@ describe("template provider", () => {
     expect(result.status).toBe("ok");
     expect(JSON.stringify(result)).not.toContain("system prompt");
   });
+
+  it("rejects out-of-scope indicators with a helpful, question-free message", async () => {
+    const atr = await provider.generate({
+      ...input,
+      prompt: "Grid strategy using ATR with 5 levels, one-way, spot.",
+    });
+    expect(atr.status).toBe("unsupported");
+    expect(atr.explanation ?? "").toMatch(/EMA|SMA|RSI|Bollinger/i);
+    expect(atr.questions ?? []).toHaveLength(0);
+  });
 });
 
 describe("generation service fallback", () => {
