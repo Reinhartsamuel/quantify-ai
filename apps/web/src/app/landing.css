@@ -79,7 +79,7 @@
 .lp-shell {
   max-width: 1160px;
   margin: 0 auto;
-  padding: 0 24px;
+  padding-inline: 24px;
 }
 
 .lp-bg {
@@ -186,7 +186,7 @@
 /* ------------------------------------------------------------------- hero */
 
 .lp-hero {
-  padding: 84px 0 28px;
+  padding-block: 84px 28px;
   text-align: center;
 }
 
@@ -306,7 +306,7 @@
 /* -------------------------------------------------------------- sections */
 
 .lp-section {
-  padding: 88px 0;
+  padding-block: 88px;
 }
 
 .lp-eyebrow {
@@ -577,7 +577,7 @@
 
 .lp-final {
   text-align: center;
-  padding: 110px 0 90px;
+  padding-block: 110px 90px;
 }
 
 .lp-final .lp-h2 {

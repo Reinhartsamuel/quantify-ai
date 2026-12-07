@@ -193,8 +193,8 @@ export default function LandingPage() {
         <div className="lp-glass lp-hero-shot">
           {/* biome-ignore lint/performance/noImgElement: static screenshot assets served from /public, exact intrinsic size */}
           <img
-            src="/landing/dashboard.png"
-            alt="The Quantify dashboard: recent strategies, the latest backtest and prebuilt templates"
+            src="/landing/hero-studio.png"
+            alt="The Quantify strategy studio: describe a trading idea in plain language, pick a market and timeframe, and generate a reviewable rule set"
             loading="eager"
           />
         </div>

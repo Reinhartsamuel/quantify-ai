@@ -466,6 +466,54 @@ h3 {
   gap: 12px;
 }
 
+/* Exchange connector cards (account page) — stacked, centred, never overflow */
+.conn-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px 14px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    background 140ms ease-out,
+    border-color 140ms ease-out;
+}
+
+.conn-card:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+
+.conn-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.conn-logo {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.conn-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.conn-desc {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
 .section-title {
   display: flex;
   align-items: baseline;

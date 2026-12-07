@@ -1,7 +1,6 @@
 "use client";
 
 import { LogOut, ShieldAlert } from "lucide-react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PageHeader } from "@/components/page-header";
@@ -115,30 +114,11 @@ export default function AccountPage() {
             </p>
             <div className="grid-4">
               {EXCHANGES.map((ex) => (
-                <button
-                  key={ex.id}
-                  type="button"
-                  className="card card-pad btn btn-ghost"
-                  style={{
-                    textAlign: "center",
-                    minWidth: 0,
-                    opacity: ex.available ? 1 : 0.6,
-                  }}
-                  disabled={!ex.available}
-                >
-                  <Image
-                    src={ex.image}
-                    alt={ex.name}
-                    width={32}
-                    height={32}
-                    style={{ display: "block", margin: "0 auto 8px" }}
-                  />
-                  <strong style={{ display: "block", marginBottom: 4 }}>{ex.name}</strong>
-                  {ex.available && (
-                    <p className="small muted" style={{ marginBottom: 8 }}>
-                      {ex.description}
-                    </p>
-                  )}
+                <button key={ex.id} type="button" className="conn-card" disabled={!ex.available}>
+                  {/* biome-ignore lint/performance/noImgElement: static brand logo served from /public at a fixed intrinsic size */}
+                  <img className="conn-logo" src={ex.image} alt="" aria-hidden />
+                  <strong className="conn-name">{ex.name}</strong>
+                  {ex.available ? <span className="conn-desc">{ex.description}</span> : null}
                   <span className={`badge ${ex.available ? "badge-positive" : "badge-accent"}`}>
                     {ex.badge}
                   </span>
