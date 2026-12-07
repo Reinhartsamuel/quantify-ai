@@ -107,7 +107,7 @@ export type WaitlistItem = {
   created_at: string;
 };
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
 export class ApiClientError extends Error {
   constructor(
@@ -133,7 +133,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (init.body && !headers.has("content-type")) headers.set("content-type", "application/json");
   const csrf = csrfToken();
   if (csrf && init.method && init.method !== "GET") headers.set("x-csrf-token", csrf);
-  const response = await fetch(`${API_URL}${path}`, {
+  const response = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers,
     credentials: "include",
@@ -293,5 +293,5 @@ export function isApiError(error: unknown): error is ApiClientError {
 }
 
 export function downloadCsv(backtestId: string): void {
-  window.location.href = `${API_URL}/api/v1/backtests/${backtestId}/trades.csv`;
+  window.location.href = `${API_BASE}/api/v1/backtests/${backtestId}/trades.csv`;
 }

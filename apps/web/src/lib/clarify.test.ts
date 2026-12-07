@@ -127,3 +127,16 @@ describe("exitChoices", () => {
     expect(exitChoices("bollinger").some((choice) => /upper band/.test(choice.label))).toBe(true);
   });
 });
+
+describe("classifyQuestion (dynamic LLM questions)", () => {
+  it("classifies the common phrasings an LLM produces", () => {
+    expect(classifyQuestion("What percentage of equity should each position use?")).toBe("risk");
+    expect(classifyQuestion("Should the strategy only go long?")).toBe("entry");
+    expect(classifyQuestion("Which timeframe should I target?")).toBe("timeframe");
+    expect(classifyQuestion("What stop loss should I use?")).toBe("risk");
+  });
+
+  it("falls back to unknown for free-form design questions (free text, no options)", () => {
+    expect(classifyQuestion("How should the strategy behave in a choppy market?")).toBe("unknown");
+  });
+});

@@ -16,6 +16,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { conditionText, SpecSummary } from "@/components/spec-summary";
 import { ClarificationPanel } from "@/components/clarification-panel";
+import { BacktestForm } from "@/components/backtest-form";
+import { streamGenerate } from "@/lib/generate-stream";
 import { ErrorState } from "@/components/states";
 import {
   api,
@@ -196,6 +198,12 @@ function StudioPage() {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const appliedTemplate = useRef<string | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
+  const [streaming, setStreaming] = useState(false);
+  const [thinking, setThinking] = useState("");
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [savedVersionId, setSavedVersionId] = useState<string | null>(null);
+  const [savedStrategyId, setSavedStrategyId] = useState<string | null>(null);
+  const [usedFallback, setUsedFallback] = useState(false);
 
   function scrollToResult() {
     requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth" }));
@@ -243,37 +251,66 @@ function StudioPage() {
     loadTemplate(template);
   }, [templateId, templates.data, loadTemplate]);
 
-  const generate = useMutation({
-    mutationFn: (input?: { prompt?: string; timeframe?: TimeframeOption }) =>
-      api.generate({
-        prompt: input?.prompt ?? prompt,
-        symbol,
-        timeframe: input?.timeframe ?? timeframe,
-      }),
-    onSuccess: (result: GeneratedResult, input) => {
-      setGenerateError(null);
-      setQuestions(result.questions ?? []);
-      setAssumptions(result.assumptions ?? []);
-      setWarnings(result.warnings ?? []);
-      setExplanation(result.explanation);
-      if (result.status === "ok" && result.spec) {
-        setSpec(result.spec);
-        setSourcePrompt(input?.prompt ?? prompt);
-      }
-      if (result.status === "unsupported") {
+  async function applyResult(result: GeneratedResult, usedPrompt: string) {
+    setGenerateError(null);
+    setQuestions(result.questions ?? []);
+    setAssumptions(result.assumptions ?? []);
+    setWarnings(result.warnings ?? []);
+    setExplanation(result.explanation);
+    setUsedFallback(Boolean(result.generationMeta?.fallback));
+    if (result.status === "ok" && result.spec) {
+      setSpec(result.spec);
+      setSourcePrompt(usedPrompt);
+    }
+    if (result.status === "unsupported") {
+      setGenerateError(
+        result.explanation ?? "This request is outside the supported strategy schema.",
+      );
+    }
+    scrollToResult();
+  }
+
+  async function runGenerate(input?: { prompt?: string; timeframe?: TimeframeOption }) {
+    const nextPrompt = input?.prompt ?? prompt;
+    const nextTimeframe = input?.timeframe ?? timeframe;
+    if (input?.timeframe) setTimeframe(input.timeframe);
+    setThinking("");
+    setElapsedMs(0);
+    setStreaming(true);
+    const startedAt = performance.now();
+    const tick = window.setInterval(
+      () => setElapsedMs(Math.round(performance.now() - startedAt)),
+      250,
+    );
+    try {
+      await streamGenerate(
+        { prompt: nextPrompt, symbol, timeframe: nextTimeframe },
+        {
+          onStart: () => setThinking("Contacting the model..."),
+          onDelta: (text) => setThinking((previous) => previous + text),
+          onResult: (result) => void applyResult(result, nextPrompt),
+          onError: (message) => setGenerateError(message),
+        },
+      );
+    } catch {
+      // Streaming unavailable (proxy or older API) - fall back to the single-shot endpoint.
+      try {
+        const result = await api.generate({
+          prompt: nextPrompt,
+          symbol,
+          timeframe: nextTimeframe,
+        });
+        await applyResult(result, nextPrompt);
+      } catch (cause) {
         setGenerateError(
-          result.explanation ?? "This request is outside the supported strategy schema.",
+          isApiError(cause) ? cause.message : "Generation failed. Try a template instead.",
         );
       }
-      scrollToResult();
-    },
-    onError: (cause) => {
-      setGenerateError(
-        isApiError(cause) ? cause.message : "Generation failed. Try a template instead.",
-      );
-      scrollToResult();
-    },
-  });
+    } finally {
+      window.clearInterval(tick);
+      setStreaming(false);
+    }
+  }
 
   const save = useMutation({
     mutationFn: async () => {
@@ -295,7 +332,9 @@ function StudioPage() {
     },
     onSuccess: async (result) => {
       await queryClient.invalidateQueries({ queryKey: ["strategies"] });
-      router.push(`/strategies/${result.strategyId}/versions/${result.version.id}`);
+      setSavedStrategyId(result.strategyId);
+      setSavedVersionId(result.version.id);
+      requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth" }));
     },
     onError: (cause) => setSaveError(cause),
   });
@@ -400,7 +439,7 @@ function StudioPage() {
             onChange={(event) => setPrompt(event.target.value)}
             onKeyDown={(event) => {
               if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-                if (prompt.trim().length >= 8 && !generate.isPending) generate.mutate();
+                if (prompt.trim().length >= 8 && !streaming) void runGenerate();
               }
             }}
             placeholder="Buy BTC on 1h when the 20 EMA crosses above the 50 EMA, and exit when it crosses below."
@@ -441,19 +480,35 @@ function StudioPage() {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => generate.mutate()}
-                disabled={generate.isPending || prompt.trim().length < 8}
+                onClick={() => void runGenerate()}
+                disabled={streaming || prompt.trim().length < 8}
               >
-                {generate.isPending ? (
+                {streaming ? (
                   <Loader2 size={15} className="spin" aria-hidden />
                 ) : (
                   <ArrowUp size={15} aria-hidden />
                 )}
-                {generate.isPending ? "Generating…" : "Generate"}
+                {streaming ? "Generating…" : "Generate"}
               </button>
             </div>
           </div>
         </div>
+
+        {streaming ? (
+          <div className="card card-pad" style={{ marginTop: 20 }} aria-live="polite">
+            <div className="row" style={{ gap: 8, alignItems: "center" }}>
+              <Loader2 size={15} className="spin" aria-hidden />
+              <strong>Thinking...</strong>
+              <span className="tiny faint mono">{(elapsedMs / 1000).toFixed(1)}s</span>
+            </div>
+            <pre
+              className="mono tiny"
+              style={{ maxHeight: 220, overflow: "auto", marginTop: 10, color: "var(--muted)" }}
+            >
+              {thinking || "Waiting for the model..."}
+            </pre>
+          </div>
+        ) : null}
 
         <div className="studio-section">
           <p className="studio-label">Try an example</p>
@@ -500,12 +555,12 @@ function StudioPage() {
             key={questions.join("|")}
             questions={questions}
             prompt={prompt}
-            pending={generate.isPending}
+            pending={streaming}
             onRefine={(refined, timeframeOverride) => {
               if (timeframeOverride) setTimeframe(timeframeOverride);
               setPrompt(refined);
               setGenerateError(null);
-              generate.mutate({ prompt: refined, timeframe: timeframeOverride });
+              void runGenerate({ prompt: refined, timeframe: timeframeOverride });
             }}
           />
         ) : null}
@@ -869,6 +924,11 @@ function StudioPage() {
                       </div>
                     ) : null}
                     {explanation ? <p className="small muted">{explanation}</p> : null}
+                    <p className="tiny faint">
+                      {usedFallback
+                        ? "Generated with the deterministic template fallback (the AI provider was unavailable)."
+                        : "Generated by the AI model."}
+                    </p>
                     {saveError ? (
                       <ErrorState
                         title="Could not save"
@@ -908,6 +968,32 @@ function StudioPage() {
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+        ) : null}
+
+        {savedVersionId && spec ? (
+          <div className="studio-result">
+            <div className="section-title">
+              <h2>Run a backtest</h2>
+              <span className="tiny faint">Version saved. Pick a range and run.</span>
+            </div>
+            <div className="card card-pad">
+              <BacktestForm
+                versionId={savedVersionId}
+                symbol={spec.market.symbol}
+                timeframe={spec.market.timeframe}
+              />
+              {savedStrategyId ? (
+                <p className="tiny faint" style={{ marginTop: 10 }}>
+                  <Link
+                    href={`/strategies/${savedStrategyId}/versions/${savedVersionId}`}
+                    className="table-link"
+                  >
+                    View the saved version
+                  </Link>
+                </p>
+              ) : null}
             </div>
           </div>
         ) : null}
