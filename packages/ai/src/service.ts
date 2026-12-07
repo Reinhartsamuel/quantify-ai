@@ -24,6 +24,14 @@ export type GenerateOptions = {
   budgetRemainingUsd?: number;
 };
 
+export type GenerateStreamEvent =
+  | { type: "phase"; phase: "thinking" | "fallback" }
+  | { type: "delta"; text: string };
+
+export type GenerateStreamHandlers = {
+  onEvent?: (event: GenerateStreamEvent) => Promise<void> | void;
+};
+
 export class GenerationService {
   private readonly template: StrategyGenerationProvider;
   constructor(private readonly options: GenerationServiceOptions) {
@@ -76,6 +84,68 @@ export class GenerationService {
         fallback: false,
       });
     } catch (error) {
+      const reason = error instanceof AIProviderError ? error.code : "provider_error";
+      return this.fallback(input, started, reason);
+    }
+  }
+
+  async generateStream(
+    input: GenerationInput,
+    generateOptions: GenerateOptions = {},
+    handlers: GenerateStreamHandlers = {},
+  ): Promise<GenerationOutcome> {
+    const started = performance.now();
+    const emit = async (event: GenerateStreamEvent) => {
+      await handlers.onEvent?.(event);
+    };
+    await emit({ type: "phase", phase: "thinking" });
+
+    if (this.options.mode !== "openai-compatible" || !this.options.openai) {
+      const result = await this.template.generate(input);
+      return this.finish(result, {
+        provider: "template",
+        model: null,
+        latencyMs: Math.round(performance.now() - started),
+        promptTokens: 0,
+        completionTokens: 0,
+        fallback: this.options.mode === "openai-compatible",
+        fallbackReason:
+          this.options.mode === "openai-compatible" ? "provider_not_configured" : undefined,
+      });
+    }
+
+    if (
+      generateOptions.budgetRemainingUsd !== undefined &&
+      generateOptions.budgetRemainingUsd <= 0
+    ) {
+      await emit({ type: "phase", phase: "fallback" });
+      return this.fallback(input, started, "daily_cost_cap");
+    }
+
+    try {
+      const result = await this.options.openai.generateStream(input, async (text) => {
+        await emit({ type: "delta", text });
+      });
+      const usage = this.options.openai.lastUsage;
+      const cost = this.estimateCost(usage.promptTokens, usage.completionTokens);
+      if (
+        generateOptions.budgetRemainingUsd !== undefined &&
+        cost > generateOptions.budgetRemainingUsd
+      ) {
+        await emit({ type: "phase", phase: "fallback" });
+        return this.fallback(input, started, "daily_cost_cap");
+      }
+      const normalized = this.normalize(result);
+      return this.finish(normalized, {
+        provider: "openai-compatible",
+        model: usage.model || null,
+        latencyMs: Math.round(performance.now() - started),
+        promptTokens: usage.promptTokens,
+        completionTokens: usage.completionTokens,
+        fallback: false,
+      });
+    } catch (error) {
+      await emit({ type: "phase", phase: "fallback" });
       const reason = error instanceof AIProviderError ? error.code : "provider_error";
       return this.fallback(input, started, reason);
     }

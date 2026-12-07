@@ -219,3 +219,48 @@ describe("OpenAI-compatible adapter", () => {
     expect(calls).toBe(2);
   });
 });
+
+describe("OpenAI-compatible streaming", () => {
+  it("accumulates SSE deltas and returns the parsed result", async () => {
+    const content = JSON.stringify({
+      status: "ok",
+      spec: {
+        schemaVersion: "1.0",
+        name: "BTC EMA 20/50",
+        description: "Crossover",
+        market: { venue: "indodax", marketType: "spot", symbol: "BTC/IDR", timeframe: "1h" },
+        indicators: [
+          { id: "ema_fast", type: "ema", source: "close", period: 20 },
+          { id: "ema_slow", type: "ema", source: "close", period: 50 },
+        ],
+        entry: { operator: "crosses_above", left: { indicator: "ema_fast" }, right: { indicator: "ema_slow" } },
+        exit: { operator: "crosses_below", left: { indicator: "ema_fast" }, right: { indicator: "ema_slow" } },
+        risk: { positionSizing: { type: "percent_equity", value: 90 }, stopLossPct: 5, takeProfitPct: null, maxOpenPositions: 1 },
+      },
+      explanation: "EMA crossover.",
+    });
+    const half = Math.floor(content.length / 2);
+    const sse =
+      `data: ${JSON.stringify({ choices: [{ delta: { content: content.slice(0, half) } }] })}\n\n` +
+      `data: ${JSON.stringify({ choices: [{ delta: { content: content.slice(half) } }] })}\n\n` +
+      `data: ${JSON.stringify({ usage: { prompt_tokens: 10, completion_tokens: 20 }, model: "test-model" })}\n\n` +
+      `data: [DONE]\n\n`;
+    const fetchImpl = (async () =>
+      new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } })) as typeof fetch;
+    const provider = new OpenAICompatibleProvider({
+      baseUrl: "https://example.test/v1",
+      apiKey: "test-key",
+      model: "test-model",
+      timeoutMs: 1000,
+      maxOutputTokens: 1000,
+      fetchImpl,
+    });
+    const chunks: string[] = [];
+    const result = await provider.generateStream(input, (text) => {
+      chunks.push(text);
+    });
+    expect(result.status).toBe("ok");
+    expect(chunks.join("")).toBe(content);
+    expect(provider.lastUsage.completionTokens).toBe(20);
+  });
+});

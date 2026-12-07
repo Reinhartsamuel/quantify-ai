@@ -36,6 +36,7 @@ import type { MarketDataService } from "@quantify/market-data";
 import { hashObject, MarketDataError } from "@quantify/market-data";
 import { parseStrategySpec, renderSpec, TEMPLATES } from "@quantify/strategy-spec";
 import { type Context, Hono } from "hono";
+import { streamSSE } from "hono/streaming";
 import { ZodError, type ZodType, type z } from "zod";
 import {
   backtestDto,
@@ -69,6 +70,31 @@ type AppDeps = {
         market: { venue: "indodax"; symbol: "BTC/IDR" | "ETH/IDR"; timeframe: "1h" | "4h" };
       },
       options?: { budgetRemainingUsd?: number },
+    ) => Promise<{
+      result: unknown;
+      meta: {
+        provider: string;
+        model: string | null;
+        latencyMs: number;
+        promptTokens: number;
+        completionTokens: number;
+        fallback: boolean;
+        fallbackReason?: string;
+      };
+    }>;
+    generateStream: (
+      input: {
+        prompt: string;
+        market: { venue: "indodax"; symbol: "BTC/IDR" | "ETH/IDR"; timeframe: "1h" | "4h" };
+      },
+      options: { budgetRemainingUsd?: number },
+      handlers: {
+        onEvent?: (
+          event:
+            | { type: "phase"; phase: "thinking" | "fallback" }
+            | { type: "delta"; text: string },
+        ) => Promise<void> | void;
+      },
     ) => Promise<{
       result: unknown;
       meta: {
@@ -559,6 +585,71 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Variables }> {
       completionTokens: outcome.meta.completionTokens,
     });
     return c.json({ ...(outcome.result as object), generationMeta: outcome.meta });
+  });
+
+  app.post("/api/v1/strategies/generate/stream", async (c) => {
+    const user = c.get("user");
+    await enforceRateLimits(c, store, env, {
+      keyPrefix: `generate:${user.id}`,
+      hourLimit: LIMITS.generationPerHour,
+      dayLimit: LIMITS.generationPerDay,
+      globalHourLimit: LIMITS.globalGenerationPerHour,
+    });
+    const body = await readJson(c, generateRequestSchema);
+    if (body.prompt.length > LIMITS.maxPromptChars) {
+      throw new ApiException(422, "VALIDATION_FAILED", "The prompt is too long.");
+    }
+    const spend = await store.generationSpendUsd(user.id);
+    const estimatedSpend = ai.estimateCost(spend.promptTokens, spend.completionTokens);
+    const budgetRemainingUsd = Math.max(0, env.AI_DAILY_COST_CAP_USD - estimatedSpend);
+
+    c.header("X-Accel-Buffering", "no");
+    c.header("Cache-Control", "no-cache, no-transform");
+
+    return streamSSE(c, async (stream) => {
+      await stream.writeSSE({
+        event: "start",
+        data: JSON.stringify({ model: env.AI_MODEL || null, mode: env.AI_MODE }),
+      });
+      try {
+        const outcome = await ai.generateStream(
+          {
+            prompt: body.prompt,
+            market: { venue: "indodax", symbol: body.symbol, timeframe: body.timeframe },
+          },
+          { budgetRemainingUsd },
+          {
+            onEvent: async (event) => {
+              if (event.type === "delta") {
+                await stream.writeSSE({
+                  event: "delta",
+                  data: JSON.stringify({ text: event.text }),
+                });
+              }
+            },
+          },
+        );
+        const result = outcome.result as { status: string };
+        await store.insertGeneration({
+          userId: user.id,
+          promptHash: hashObject(body.prompt),
+          provider: outcome.meta.provider,
+          model: outcome.meta.model,
+          schemaVersion: "1.0",
+          status: result.status,
+          latencyMs: outcome.meta.latencyMs,
+          promptTokens: outcome.meta.promptTokens,
+          completionTokens: outcome.meta.completionTokens,
+        });
+        await stream.writeSSE({
+          event: "result",
+          data: JSON.stringify({ ...(outcome.result as object), generationMeta: outcome.meta }),
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Generation failed.";
+        await stream.writeSSE({ event: "error", data: JSON.stringify({ message }) });
+      }
+    });
   });
 
   app.post("/api/v1/strategies", async (c) => {
