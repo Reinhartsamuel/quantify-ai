@@ -7,12 +7,14 @@ import type {
   BacktestJobDto,
   CandleDto,
   EquityPointDto,
+  ExchangeConnection,
+  IndodaxAccount,
   Paginated,
   SessionUser,
   StrategyDto,
   StrategyVersionDto,
   TradeDto,
-} from "@quantify/contracts";
+  } from "@quantify/contracts";
 
 export type {
   ApiError,
@@ -21,11 +23,15 @@ export type {
   BacktestJobDto,
   CandleDto,
   EquityPointDto,
+  ExchangeConnection,
+  IndodaxAccount,
+  IndodaxBalance,
   Paginated,
   SessionUser,
   StrategyDto,
   StrategyVersionDto,
   TradeDto,
+  WaitlistItem,
 };
 
 export type StrategyTemplate = {
@@ -99,12 +105,6 @@ export type Availability = {
   lastIso: string | null;
   source: string;
   workshopRange: { startTime: string; endTime: string };
-};
-
-export type WaitlistItem = {
-  id: string;
-  email: string;
-  created_at: string;
 };
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
@@ -285,7 +285,22 @@ export const api = {
   listStrategyBacktests: (id: string) =>
     request<{ items: BacktestJobDto[] }>(`/api/v1/strategies/${id}/backtests`),
   me: () => request<{ user: SessionUser }>("/api/v1/me"),
-  listWaitlist: () => request<{ items: WaitlistItem[] }>("/api/waitlist"),
+  // Exchange connections
+  listExchangeConnections: () =>
+    request<{ connections: ExchangeConnection[] }>("/api/v1/exchange-connections"),
+  createExchangeConnection: (input: { exchange_id: string; exchange_name: string; api_key: string; api_secret: string }) =>
+    request<{ connection: ExchangeConnection }>("/api/v1/exchange-connections", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  getExchangeConnection: (exchangeId: string) =>
+    request<{ connection: ExchangeConnection }>(`/api/v1/exchange-connections/${exchangeId}`),
+  deleteExchangeConnection: (exchangeId: string) =>
+    request<{ deleted: boolean }>(`/api/v1/exchange-connections/${exchangeId}`, { method: "DELETE" }),
+  testExchangeConnection: (exchangeId: string) =>
+    request<{ success: boolean; error?: string }>(`/api/v1/exchange-connections/${exchangeId}/test`, { method: "POST" }),
+  syncExchangeConnection: (exchangeId: string) =>
+    request<{ success: boolean; account?: IndodaxAccount; error?: string }>(`/api/v1/exchange-connections/${exchangeId}/sync`, { method: "POST" }),
 };
 
 export function isApiError(error: unknown): error is ApiClientError {

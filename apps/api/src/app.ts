@@ -29,7 +29,6 @@ import {
   signUpSchema,
   submitBacktestSchema,
   updateStrategySchema,
-  waitlistSchema,
 } from "@quantify/contracts";
 import type { Store } from "@quantify/db";
 import type { MarketDataService } from "@quantify/market-data";
@@ -333,28 +332,6 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Variables }> {
     await auth.resetPassword({ token: body.token, password: body.password });
     return c.json({ success: true });
   });
-  // ---------------------------------------------------------------- waitlist
-  app.post("/api/waitlist", async (c) => {
-    await enforceAuthRateLimit(c, store, env, "waitlist");
-    const body = await readJson(c, waitlistSchema);
-    try {
-      await store.insertWaitlist(body.email);
-    } catch (error) {
-      // A duplicate signup is a client outcome, not a server error: surface it
-      // as a clean 409 so the form can tell the user instead of logging a 500.
-      if (isUniqueViolation(error)) {
-        throw new ApiException(409, "CONFLICT", "This email is already on the waitlist.");
-      }
-      throw error;
-    }
-    return c.json({ success: true }, 201);
-  });
-  app.get("/api/waitlist", async (c) => {
-    await enforceAuthRateLimit(c, store, env, "waitlist-list");
-    const items = await store.listWaitlist();
-    return c.json({ items });
-  });
-
   // ---------------------------------------------------------------- health
   app.get("/api/health", (c) =>
     c.json({

@@ -10,7 +10,6 @@ import { EmptyState, ErrorState } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { api, isApiError } from "@/lib/api";
 import { formatIdr, formatPct, pnlClass, relativeTime } from "@/lib/format";
-import { WaitlistForm } from "@/components/hallmark/waitlist";
 
 export default function DashboardPage() {
   const { user } = useSession();
@@ -36,11 +35,6 @@ export default function DashboardPage() {
     queryKey: ["templates"],
     queryFn: api.templates,
     staleTime: 300_000,
-  });
-
-  const waitlist = useQuery({
-    queryKey: ["waitlist"],
-    queryFn: () => api.listWaitlist(),
   });
 
   const strategyItems = strategies.data?.items ?? [];
@@ -350,56 +344,3 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Waitlist Section */}
-      <div className="section-title">
-        <h2>Waitlist</h2>
-        <p className="small muted">Join the waitlist to get early access to new features</p>
-      </div>
-      {waitlist.isError ? (
-        <ErrorState
-          message={isApiError(waitlist.error) ? waitlist.error.message : "Could not load waitlist."}
-          retry={() => void waitlist.refetch()}
-        />
-      ) : waitlist.data?.items.length === 0 ? (
-        <div className="card">
-          <div className="card-head">
-            <div>
-              <h3>No waitlist entries yet</h3>
-              <p className="small muted">Be the first to sign up!</p>
-            </div>
-          </div>
-          <div className="card-body">
-            <WaitlistForm />
-          </div>
-        </div>
-      ) : (
-        <div className="card">
-          <div className="card-head">
-            <div>
-              <h3>Waitlist signups</h3>
-              <p className="small muted">{waitlist.data?.items.length} email(s) on the list</p>
-            </div>
-          </div>
-          <div className="card-body">
-            <table className="data">
-              <thead>
-                <tr>
-                  <th>Email</th>
-                  <th>Signed up at</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(waitlist.data?.items ?? []).map((item) => (
-                  <tr key={item.id}>
-                    <td>{item.email}</td>
-                    <td className="small muted mono">{item.created_at}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
