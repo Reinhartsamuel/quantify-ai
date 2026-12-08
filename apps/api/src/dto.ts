@@ -4,11 +4,12 @@ import type {
   BacktestAnalytics,
   BacktestJobDto,
   BacktestSummaryDto,
+  ExchangeConnectionDto,
   StrategyDto,
   StrategyVersionDto,
   TradeDto,
 } from "@quantify/contracts";
-import type { BacktestJobRecord, Store, StrategyRecord, StrategyVersionRecord } from "@quantify/db";
+import type { BacktestJobRecord, ExchangeConnectionRecord, Store, StrategyRecord, StrategyVersionRecord } from "@quantify/db";
 import type { CandleCoverage } from "@quantify/market-data";
 
 export function num(value: unknown): number {
@@ -170,4 +171,24 @@ export async function perUserQueueStatus(
   jobId: string,
 ): Promise<BacktestJobRecord | null> {
   return store.getBacktestForUser(jobId, userId);
+}
+
+export function exchangeConnectionDto(row: ExchangeConnectionRecord): ExchangeConnectionDto {
+  // Mask the API key for display (show first 4 and last 4 characters)
+  const maskApiKey = (key: string): string => {
+    if (key.length <= 8) return "*".repeat(key.length);
+    return `${key.slice(0, 4)}${'*'.repeat(key.length - 8)}${key.slice(-4)}`;
+  };
+
+  return {
+    id: row.id,
+    exchange: row.exchange,
+    apiKey: maskApiKey(row.api_key),
+    permissions: row.permissions,
+    isActive: row.is_active,
+    lastSyncAt: row.last_sync_at ?? null,
+    lastSyncError: row.last_sync_error ?? null,
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  };
 }

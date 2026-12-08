@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   // scripts/build.sh builds into .next-staging and swaps it in, so the running
   // server never sees a half-written build.
   distDir: process.env.NEXT_DIST_DIR || ".next",
+  experimental: {
+    esmExternals: true,
+  },
   async headers() {
     return [
       {

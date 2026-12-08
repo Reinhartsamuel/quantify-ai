@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, createCipheriv, createDecipheriv, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { AIProviderError } from "@quantify/ai";
@@ -19,6 +19,8 @@ import {
   createStrategySchema,
   type ErrorCode,
   equityQuerySchema,
+  exchangeConnectionSchema,
+  exchangeConnectionUpdateSchema,
   generateRequestSchema,
   paginationSchema,
   resetPasswordSchema,
@@ -41,6 +43,7 @@ import {
   backtestDto,
   configHashFor,
   expectedWorkshopCount,
+  exchangeConnectionDto,
   fixtureAvailability,
   iso,
   maxCandlesFor,
@@ -123,6 +126,42 @@ class ApiException extends Error {
     super(message);
     this.name = "ApiException";
   }
+}
+
+const ENCRYPTION_ALGORITHM = "aes-256-gcm";
+const ENCRYPTION_KEY_LENGTH = 32; // 256 bits
+
+function getEncryptionKey(env: Env): Buffer {
+  const secret = env.ENCRYPTION_SECRET;
+  if (!secret || secret.length < ENCRYPTION_KEY_LENGTH) {
+    throw new Error("ENCRYPTION_SECRET must be at least 32 characters");
+  }
+  return Buffer.from(secret).subarray(0, ENCRYPTION_KEY_LENGTH);
+}
+
+function encryptSecret(secret: string, env: Env): { hash: string; iv: string } {
+  const key = getEncryptionKey(env);
+  const iv = randomBytes(12); // 96-bit IV for GCM
+  const cipher = createCipheriv(ENCRYPTION_ALGORITHM, key, iv);
+  const encrypted = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  // Store as: encrypted + authTag (both base64)
+  const combined = Buffer.concat([encrypted, authTag]);
+  return {
+    hash: combined.toString("base64"),
+    iv: iv.toString("base64"),
+  };
+}
+
+function decryptSecret(hash: string, iv: string, env: Env): string {
+  const key = getEncryptionKey(env);
+  const combined = Buffer.from(hash, "base64");
+  const authTag = combined.subarray(-16); // Last 16 bytes are the auth tag
+  const encrypted = combined.subarray(0, -16);
+  const decipher = createDecipheriv(ENCRYPTION_ALGORITHM, key, Buffer.from(iv, "base64"));
+  decipher.setAuthTag(authTag);
+  const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
+  return decrypted.toString("utf8");
 }
 
 export function createApp(deps: AppDeps): Hono<{ Variables: Variables }> {
@@ -469,6 +508,121 @@ export function createApp(deps: AppDeps): Hono<{ Variables: Variables }> {
   });
 
   app.get("/api/v1/me", (c) => c.json({ user: c.get("user") }));
+
+  // ---------------------------------------------------------- exchange connections
+  app.get("/api/v1/exchange-connections", async (c) => {
+    const user = c.get("user");
+    const connections = await store.listExchangeConnections(user.id);
+    return c.json({ items: connections.map(exchangeConnectionDto) });
+  });
+
+  app.post("/api/v1/exchange-connections", async (c) => {
+    const user = c.get("user");
+    const body = await readJson(c, exchangeConnectionSchema);
+    const { hash, iv } = encryptSecret(body.apiSecret, env);
+    const existing = await store.getExchangeConnection(user.id, body.exchange);
+    if (existing) {
+      throw new ApiException(409, "CONFLICT", `Exchange ${body.exchange} is already connected.`);
+    }
+    const connection = await store.createExchangeConnection({
+      userId: user.id,
+      exchange: body.exchange,
+      apiKey: body.apiKey,
+      apiSecretHash: hash,
+      apiSecretIv: iv,
+      permissions: body.permissions,
+    });
+    return c.json({ connection: exchangeConnectionDto(connection) }, 201);
+  });
+
+  app.patch("/api/v1/exchange-connections/:connectionId", async (c) => {
+    const user = c.get("user");
+    const connectionId = c.req.param("connectionId");
+    const body = await readJson(c, exchangeConnectionUpdateSchema);
+    const connection = await store.getExchangeConnection(user.id, "indodax");
+    if (!connection || connection.id !== connectionId) {
+      throw new ApiException(404, "NOT_FOUND", "Exchange connection not found.");
+    }
+    let hash: string | undefined;
+    let iv: string | undefined;
+    if (body.apiSecret) {
+      const encrypted = encryptSecret(body.apiSecret, env);
+      hash = encrypted.hash;
+      iv = encrypted.iv;
+    }
+    const updated = await store.updateExchangeConnection(connectionId, user.id, {
+      apiKey: body.apiKey,
+      apiSecretHash: hash,
+      apiSecretIv: iv,
+      permissions: body.permissions,
+      isActive: body.isActive,
+    });
+    if (!updated) {
+      throw new ApiException(404, "NOT_FOUND", "Exchange connection not found.");
+    }
+    return c.json({ connection: exchangeConnectionDto(updated) });
+  });
+
+  app.delete("/api/v1/exchange-connections/:connectionId", async (c) => {
+    const user = c.get("user");
+    const connectionId = c.req.param("connectionId");
+    const connection = await store.getExchangeConnection(user.id, "indodax");
+    if (!connection || connection.id !== connectionId) {
+      throw new ApiException(404, "NOT_FOUND", "Exchange connection not found.");
+    }
+    await store.deleteExchangeConnection(connectionId, user.id);
+    return c.json({ deleted: true });
+  });
+
+  app.post("/api/v1/exchange-connections/:connectionId/test", async (c) => {
+    const user = c.get("user");
+    const connectionId = c.req.param("connectionId");
+    const connection = await store.getExchangeConnection(user.id, "indodax");
+    if (!connection || connection.id !== connectionId) {
+      throw new ApiException(404, "NOT_FOUND", "Exchange connection not found.");
+    }
+    const apiSecret = decryptSecret(connection.api_secret_hash, connection.api_secret_iv, env);
+    // Test the connection by calling Indodax getInfo API
+    try {
+      const nonce = String(Date.now());
+      const params = new URLSearchParams({
+        method: "getInfo",
+        nonce,
+      });
+      const body = params.toString();
+      const crypto = await import("node:crypto");
+      const sign = crypto.createHmac("sha512", apiSecret).update(body).digest("hex");
+      const response = await fetch("https://indodax.com/tapi", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Key: connection.api_key,
+          Sign: sign,
+        },
+        body,
+      });
+      const data = await response.json();
+      if (data.success === 1) {
+        await store.updateExchangeConnection(connectionId, user.id, {
+          lastSyncAt: new Date(),
+          lastSyncError: null,
+        });
+        return c.json({ success: true, message: "Connection successful", data: data.return });
+      } else {
+        const errorMsg = data.error || "Unknown error";
+        await store.updateExchangeConnection(connectionId, user.id, {
+          lastSyncError: errorMsg,
+        });
+        return c.json({ success: false, message: errorMsg }, 400);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Connection test failed";
+      await store.updateExchangeConnection(connectionId, user.id, {
+        lastSyncError: message,
+      });
+      return c.json({ success: false, message }, 400);
+    }
+  });
 
   // --------------------------------------------------------------- market
   app.get("/api/v1/market-data/symbols", (c) =>

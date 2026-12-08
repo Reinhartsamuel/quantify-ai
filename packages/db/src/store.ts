@@ -6,6 +6,7 @@ import type {
   BacktestJobRecord,
   CoverageRecord,
   EquityPointRecord,
+  ExchangeConnectionRecord,
   PasswordResetTokenRecord,
   QueueJobRecord,
   SessionUserRecord,
@@ -866,6 +867,109 @@ export class Store {
     return this.client.query<WaitlistRecord>(
       "SELECT id, email, to_char(created_at, 'YYYY-MM-DD' || ' ' || to_char(created_at, 'HH24:MI:SS')) AS created_at FROM waitlist ORDER BY created_at DESC",
     );
+  }
+
+  // ---------------------------------------------------------- exchange connections
+  async createExchangeConnection(input: {
+    userId: string;
+    exchange: "indodax";
+    apiKey: string;
+    apiSecretHash: string;
+    apiSecretIv: string;
+    permissions?: string[];
+    id?: string;
+  }): Promise<ExchangeConnectionRecord> {
+    const rows = await this.client.query<ExchangeConnectionRecord>(
+      `INSERT INTO exchange_connections (id, user_id, exchange, api_key, api_secret_hash, api_secret_iv, permissions)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [
+        input.id ?? uuid(),
+        input.userId,
+        input.exchange,
+        input.apiKey,
+        input.apiSecretHash,
+        input.apiSecretIv,
+        input.permissions ?? [],
+      ],
+    );
+    return rows[0] as ExchangeConnectionRecord;
+  }
+
+  async getExchangeConnection(userId: string, exchange: "indodax"): Promise<ExchangeConnectionRecord | null> {
+    const rows = await this.client.query<ExchangeConnectionRecord>(
+      "SELECT * FROM exchange_connections WHERE user_id = $1 AND exchange = $2",
+      [userId, exchange],
+    );
+    return rows[0] ?? null;
+  }
+
+  async listExchangeConnections(userId: string): Promise<ExchangeConnectionRecord[]> {
+    return this.client.query<ExchangeConnectionRecord>(
+      "SELECT * FROM exchange_connections WHERE user_id = $1 ORDER BY created_at DESC",
+      [userId],
+    );
+  }
+
+  async updateExchangeConnection(
+    id: string,
+    userId: string,
+    patch: {
+      apiKey?: string;
+      apiSecretHash?: string;
+      apiSecretIv?: string;
+      permissions?: string[];
+      isActive?: boolean;
+      lastSyncAt?: Date | null;
+      lastSyncError?: string | null;
+    },
+  ): Promise<ExchangeConnectionRecord | null> {
+    const sets: string[] = [];
+    const params: unknown[] = [];
+    if (patch.apiKey !== undefined) {
+      params.push(patch.apiKey);
+      sets.push(`api_key = $${params.length}`);
+    }
+    if (patch.apiSecretHash !== undefined) {
+      params.push(patch.apiSecretHash);
+      sets.push(`api_secret_hash = $${params.length}`);
+    }
+    if (patch.apiSecretIv !== undefined) {
+      params.push(patch.apiSecretIv);
+      sets.push(`api_secret_iv = $${params.length}`);
+    }
+    if (patch.permissions !== undefined) {
+      params.push(patch.permissions);
+      sets.push(`permissions = $${params.length}`);
+    }
+    if (patch.isActive !== undefined) {
+      params.push(patch.isActive);
+      sets.push(`is_active = $${params.length}`);
+    }
+    if (patch.lastSyncAt !== undefined) {
+      params.push(patch.lastSyncAt);
+      sets.push(`last_sync_at = $${params.length}`);
+    }
+    if (patch.lastSyncError !== undefined) {
+      params.push(patch.lastSyncError);
+      sets.push(`last_sync_error = $${params.length}`);
+    }
+    if (sets.length === 0) return this.getExchangeConnection(userId, "indodax");
+    sets.push("updated_at = now()");
+    params.push(id, userId);
+    const rows = await this.client.query<ExchangeConnectionRecord>(
+      `UPDATE exchange_connections SET ${sets.join(", ")}
+       WHERE id = $${params.length - 1} AND user_id = $${params.length} RETURNING *`,
+      params,
+    );
+    return rows[0] ?? null;
+  }
+
+  async deleteExchangeConnection(id: string, userId: string): Promise<boolean> {
+    const rows = await this.client.query<{ id: string }>(
+      "DELETE FROM exchange_connections WHERE id = $1 AND user_id = $2 RETURNING id",
+      [id, userId],
+    );
+    return rows.length > 0;
   }
 }
 

@@ -122,6 +122,24 @@ export const shareRequestSchema = z
 
 export const compareQuerySchema = z.object({ against: z.string().uuid() }).strict();
 
+export const exchangeConnectionSchema = z
+  .object({
+    exchange: z.literal("indodax"),
+    apiKey: z.string().min(1).max(200),
+    apiSecret: z.string().min(1).max(500),
+    permissions: z.array(z.enum(["read", "trade", "withdraw"])).default(["read"]),
+  })
+  .strict();
+
+export const exchangeConnectionUpdateSchema = z
+  .object({
+    apiKey: z.string().min(1).max(200).optional(),
+    apiSecret: z.string().min(1).max(500).optional(),
+    permissions: z.array(z.enum(["read", "trade", "withdraw"])).optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strict();
+
 export const ERROR_CODES = [
   "VALIDATION_FAILED",
   "UNAUTHORIZED",
@@ -268,3 +286,15 @@ export type BacktestCandlesDto = {
 };
 
 export type Paginated<T> = { items: T[]; nextCursor: string | null };
+
+export type ExchangeConnectionDto = {
+  id: string;
+  exchange: "indodax";
+  apiKey: string; // masked for display
+  permissions: string[];
+  isActive: boolean;
+  lastSyncAt: string | null;
+  lastSyncError: string | null;
+  createdAt: string;
+  updatedAt: string;
+};

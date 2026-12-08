@@ -7,6 +7,7 @@ import type {
   BacktestJobDto,
   CandleDto,
   EquityPointDto,
+  ExchangeConnectionDto,
   Paginated,
   SessionUser,
   StrategyDto,
@@ -279,6 +280,28 @@ export const api = {
   listStrategyBacktests: (id: string) =>
     request<{ items: BacktestJobDto[] }>(`/api/v1/strategies/${id}/backtests`),
   me: () => request<{ user: SessionUser }>("/api/v1/me"),
+
+  // Exchange connections
+  listExchangeConnections: () =>
+    request<{ items: ExchangeConnectionDto[] }>("/api/v1/exchange-connections"),
+  createExchangeConnection: (input: { exchange: "indodax"; apiKey: string; apiSecret: string; permissions?: string[] }) =>
+    request<{ connection: ExchangeConnectionDto }>("/api/v1/exchange-connections", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  updateExchangeConnection: (connectionId: string, input: { apiKey?: string; apiSecret?: string; permissions?: string[]; isActive?: boolean }) =>
+    request<{ connection: ExchangeConnectionDto }>(`/api/v1/exchange-connections/${connectionId}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    }),
+  deleteExchangeConnection: (connectionId: string) =>
+    request<{ deleted: boolean }>(`/api/v1/exchange-connections/${connectionId}`, {
+      method: "DELETE",
+    }),
+  testExchangeConnection: (connectionId: string) =>
+    request<{ success: boolean; message: string; data?: unknown }>(`/api/v1/exchange-connections/${connectionId}/test`, {
+      method: "POST",
+    }),
 };
 
 export function isApiError(error: unknown): error is ApiClientError {

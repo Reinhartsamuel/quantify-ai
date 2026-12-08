@@ -121,3 +121,18 @@ export type WaitlistRecord = {
   email: string;
   created_at: string;
 };
+
+export type ExchangeConnectionRecord = {
+  id: string;
+  user_id: string;
+  exchange: "indodax";
+  api_key: string;
+  api_secret_hash: string;
+  api_secret_iv: string;
+  permissions: string[];
+  is_active: boolean;
+  last_sync_at: string | null;
+  last_sync_error: string | null;
+  created_at: string;
+  updated_at: string;
+};

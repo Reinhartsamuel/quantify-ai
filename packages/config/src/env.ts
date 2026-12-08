@@ -44,6 +44,7 @@ export const envSchema = z.object({
   BREVO_API_KEY: z.string().default(""),
   BREVO_FROM: z.string().default(""),
   BREVO_SENDER_NAME: z.string().default(""),
+  ENCRYPTION_SECRET: z.string().min(32).default(""),
 });
 
 export type Env = z.infer<typeof envSchema>;
